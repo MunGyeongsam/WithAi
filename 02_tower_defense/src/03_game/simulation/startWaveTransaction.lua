@@ -8,6 +8,44 @@ local function isFiniteNumber(value)
         and math.abs(value) < math.huge
 end
 
+local function captureWaveState(wave)
+    local fields = {}
+    for key, value in pairs(wave) do
+        fields[key] = value
+    end
+
+    local queue = wave.spawnQueue
+    local queuedEntries = {}
+    for index, entry in ipairs(queue) do
+        queuedEntries[index] = entry
+    end
+    return {
+        fields = fields,
+        spawnQueue = queue,
+        queuedEntries = queuedEntries,
+    }
+end
+
+local function restoreWaveState(wave, snapshot)
+    for key in pairs(wave) do
+        if snapshot.fields[key] == nil then
+            wave[key] = nil
+        end
+    end
+    for key, value in pairs(snapshot.fields) do
+        wave[key] = value
+    end
+
+    local queue = snapshot.spawnQueue
+    for index = #queue, 1, -1 do
+        queue[index] = nil
+    end
+    for index, entry in ipairs(snapshot.queuedEntries) do
+        queue[index] = entry
+    end
+    wave.spawnQueue = queue
+end
+
 function StartWaveTransaction.handle(state, command)
     assert(isFiniteNumber(state.revision), "state revision must be finite")
     assert(isFiniteNumber(state.wave.currentWave),
@@ -35,8 +73,10 @@ function StartWaveTransaction.handle(state, command)
             and revision > state.revision,
         "revision increment is not representable")
 
+    local waveSnapshot = captureWaveState(state.wave)
     local started = state.wave:startNextWave()
     if not started then
+        restoreWaveState(state.wave, waveSnapshot)
         return CommandResult.rejected(
             command.id,
             "WAVE_UNAVAILABLE",
