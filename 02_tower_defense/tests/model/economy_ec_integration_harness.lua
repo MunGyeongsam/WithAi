@@ -572,7 +572,7 @@ local function test_ec01_to_ec08_are_deterministic_and_complete()
     assert(first == second,
         "independent EC sequences produced different observations")
     local checksum = fingerprintChecksum(first)
-    assert(checksum == "4278258681",
+    assert(checksum == "207709256",
         "EC observation checksum changed: " .. checksum)
     print("[CHECKSUM] " .. checksum)
     assert(first:find("code=NO_SAFE_JOIN", 1, true))

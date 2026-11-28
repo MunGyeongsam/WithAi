@@ -2,7 +2,7 @@
 
 > 상태 문서 버전: 2
 > 최종 갱신: 2026-11-29
-> 기준 worklog: [028_2026-11-29_session.md](../../worklogs/028_2026-11-29_session.md)
+> 기준 worklog: [030_2026-11-29_session.md](../../worklogs/030_2026-11-29_session.md)
 > 관리 상태: 운영 중
 
 ## 목적
@@ -45,7 +45,9 @@
 | TD-OPS-002 | 외부 의존성 조사와 공통 수학 유틸 | 완료 | P3 | M0 로드맵과 현재 구현 확인 | [M0 로드맵](M0-implementation-roadmap.md), `026_2026-11-29_session.md` | 각 후보는 기능·성능 게이트가 열릴 때만 재검토한다. |
 | TD-M3-003 | SELL_TOWER path·join·refund Transaction | 완료 | P0 | TD-M3-002 완료 | [M3 마일스톤](M3-economy-transactions.md), [TD-PLAN-003](TD-PLAN-003-M3-economy-transactions-plan.md), `027_2026-11-29_session.md` | EC-01~EC-08 통합 harness와 M3 종료 판정으로 인계한다. |
 | TD-M3-004 | EC-01~EC-08 통합과 M3 종료 판정 | 완료 | P0 | TD-M3-003 완료 | [M3 마일스톤](M3-economy-transactions.md), `028_2026-11-29_session.md` | M4 웨이브 데이터 작업으로 인계한다. |
-| TD-004 | 레벨별 웨이브 데이터와 검증 | 대기 | P1 | M1~M3 완료 | [GDD](../design/001_2026-11-28_tower-defense-gdd.md), `009_2026-11-28_session.md` | 확정된 데이터·실행 경계를 따라 6/7/8웨이브를 구현 |
+| TD-004 | 레벨별 웨이브 데이터와 검증 | 완료 | P1 | M1~M3 완료 | [GDD](../design/001_2026-11-28_tower-defense-gdd.md), `009_2026-11-28_session.md`, `029_2026-11-29_session.md` | M4 다음 위협 데이터 계약으로 인계한다. |
+| TD-PLAN-004 | M4 웨이브 파이프라인 마일스톤·착수 계획 | 완료 | P0 | TD-004 완료 | [M4 마일스톤](M4-wave-data-pipeline.md), [TD-PLAN-004](TD-PLAN-004-M4-wave-data-pipeline-plan.md), `030_2026-11-29_session.md` | 다음 위협 ViewData 구현으로 인계한다. |
+| TD-M4-002 | 다음 위협 데이터 계약과 검증 | 대기 | P1 | TD-PLAN-004 완료 | [M4 마일스톤](M4-wave-data-pipeline.md), [TD-PLAN-004](TD-PLAN-004-M4-wave-data-pipeline-plan.md), `030_2026-11-29_session.md` | 읽기 전용 Model의 다음 위협 ViewData를 정의한다. |
 
 ### 상태 정의
 
@@ -61,13 +63,13 @@
 
 ## 다음 세션
 
-- 우선 작업: `TD-004`
-- 작업 형태: 레벨별 웨이브 데이터와 headless 검증
+- 우선 작업: `TD-M4-002`
+- 작업 형태: 다음 위협 읽기 전용 데이터 계약과 검증 구현
 - 현재 차단 요소: 없음
-- 시작 프롬프트 원본: [028_2026-11-29_session.md](../../worklogs/028_2026-11-29_session.md)의
+- 시작 프롬프트 원본: [030_2026-11-29_session.md](../../worklogs/030_2026-11-29_session.md)의
   `다음 세션 프롬프트`
-- 예상 수정 범위: 레벨 데이터, 데이터 검증, 관련 Model harness와 runner
-- 기본 제외 범위: 입력·HUD·렌더링, M3 거래 변경, 밸런스 재설계
+- 예상 수정 범위: WaveManager/필요 시 pure ViewData 모듈, wave·data harness와 runner
+- 기본 제외 범위: HUD·입력·렌더링, M3 거래, 웨이브 수량·간격과 적·타워 밸런스 변경
 
 ## start-session 절차
 

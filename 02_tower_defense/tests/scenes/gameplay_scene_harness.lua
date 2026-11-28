@@ -41,8 +41,9 @@ end
 local StubWaveManager = {}
 StubWaveManager.__index = StubWaveManager
 
-function StubWaveManager.new()
+function StubWaveManager.new(levelIndex)
     local self = setmetatable({}, StubWaveManager)
+    self.levelIndex = levelIndex
     self.currentWave = 0
     self.totalWaves = 10
     self.spawnQueue = {}
@@ -222,6 +223,8 @@ end
 
 local function test_tower_damage_precedes_enemy_movement()
     local scene = newScene()
+    assert(scene.waveManager.levelIndex == 1,
+        "scene must pass the selected level to WaveManager")
     local target = makeEnemy("target")
     local tower = makeTower(target, {
         damage = 8,

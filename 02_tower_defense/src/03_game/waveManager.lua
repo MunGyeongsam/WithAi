@@ -2,38 +2,59 @@
 -- waveManager.lua — 웨이브 스폰 관리 (Xeno Tactic 스타일)
 -- ============================================================================
 local Enemy = require("03_game.enemy")
+local Levels = require("03_game.levels")
 
 local WaveManager = {}
 WaveManager.__index = WaveManager
 
--- 웨이브 데이터: {type, count, interval}
-local WAVE_DATA = {
-    -- Wave 1: 기본 에일리언
-    {{type = "normal", count = 6, interval = 1.0}},
-    -- Wave 2: 스카우트 혼합
-    {{type = "normal", count = 5, interval = 0.9}, {type = "fast", count = 3, interval = 0.7}},
-    -- Wave 3: 더 많은 적
-    {{type = "normal", count = 8, interval = 0.8}, {type = "fast", count = 5, interval = 0.6}},
-    -- Wave 4: 공중 유닛 등장
-    {{type = "normal", count = 6, interval = 0.8}, {type = "flyer", count = 4, interval = 1.0}},
-    -- Wave 5: 탱크 등장
-    {{type = "tank", count = 3, interval = 1.8}, {type = "normal", count = 8, interval = 0.7}},
-    -- Wave 6: 공중 + 지상 혼합
-    {{type = "fast", count = 6, interval = 0.5}, {type = "flyer", count = 5, interval = 0.8}},
-    -- Wave 7: 대규모
-    {{type = "normal", count = 12, interval = 0.6}, {type = "tank", count = 4, interval = 1.5}},
-    -- Wave 8: 공중 러시
-    {{type = "flyer", count = 8, interval = 0.7}, {type = "fast", count = 6, interval = 0.5}},
-    -- Wave 9: 혼합 대군
-    {{type = "tank", count = 5, interval = 1.2}, {type = "flyer", count = 6, interval = 0.8}, {type = "normal", count = 10, interval = 0.5}},
-    -- Wave 10: 보스
-    {{type = "fast", count = 8, interval = 0.4}, {type = "tank", count = 4, interval = 1.0}, {type = "boss", count = 1, interval = 0}},
-}
+local function isFiniteNumber(value)
+    return type(value) == "number"
+        and value == value
+        and math.abs(value) < math.huge
+end
 
-function WaveManager.new()
+local function validateWaveData(waves)
+    assert(type(waves) == "table", "level waves must be a table")
+    assert(#waves > 0, "level must contain at least one wave")
+
+    for waveIndex, groups in ipairs(waves) do
+        assert(type(groups) == "table" and #groups > 0,
+            "wave " .. waveIndex .. " must contain at least one group")
+        for groupIndex, group in ipairs(groups) do
+            local prefix = "wave " .. waveIndex .. " group " .. groupIndex
+            assert(type(group) == "table", prefix .. " must be a table")
+            assert(type(group.type) == "string"
+                    and Enemy.DEFS[group.type] ~= nil,
+                prefix .. " has an unknown enemy type")
+            assert(isFiniteNumber(group.count)
+                    and group.count == math.floor(group.count)
+                    and group.count > 0,
+                prefix .. " count must be a positive integer")
+            assert(isFiniteNumber(group.interval) and group.interval >= 0,
+                prefix .. " interval must be a non-negative finite number")
+        end
+    end
+end
+
+function WaveManager.new(levelIndex)
+    if levelIndex == nil then
+        levelIndex = 1
+    end
+    assert(isFiniteNumber(levelIndex)
+            and levelIndex == math.floor(levelIndex)
+            and levelIndex >= 1,
+        "levelIndex must be a positive integer")
+
+    local level = Levels.getLevel(levelIndex)
+    assert(level, "unknown levelIndex: " .. tostring(levelIndex))
+    local waves = Levels.getWaves(levelIndex)
+    validateWaveData(waves)
+
     local self = setmetatable({}, WaveManager)
+    self.levelIndex = levelIndex
+    self.waveData = waves
     self.currentWave = 0
-    self.totalWaves = #WAVE_DATA
+    self.totalWaves = #waves
     self.spawnQueue = {}
     self.spawnTimer = 0
     self.spawning = false
@@ -53,7 +74,7 @@ function WaveManager:startNextWave()
     self.spawnTimer = 0
     self.spawning = true
 
-    local waveGroups = WAVE_DATA[self.currentWave]
+    local waveGroups = self.waveData[self.currentWave]
     local delay = 0
     for _, group in ipairs(waveGroups) do
         for _ = 1, group.count do

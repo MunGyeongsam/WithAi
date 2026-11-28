@@ -79,7 +79,7 @@ function GameplayScene.new(baseWidth, baseHeight, levelIndex)
         economy = Economy.new(levelData.startGold, levelData.startLives),
         enemies = {},
         towers = {},
-        wave = WaveManager.new(),
+        wave = WaveManager.new(levelIndex),
     })
     self.commandProcessor = CommandProcessor.new(self.gameState, {
         PLACE_WALL = PlaceWallTransaction.handle,
