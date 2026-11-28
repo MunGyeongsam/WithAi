@@ -26,6 +26,7 @@ local harnesses = {
     "model/place_wall_transaction_harness.lua",
     "model/remove_wall_transaction_harness.lua",
     "model/place_tower_transaction_harness.lua",
+    "model/upgrade_tower_transaction_harness.lua",
     "model/path_edit_rt_integration_harness.lua",
 }
 

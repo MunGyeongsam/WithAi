@@ -14,8 +14,31 @@ local function test_create_all_types()
         assert(t ~= nil, ttype .. " should create")
         assert(t.type == ttype)
         assert(t.level == 1)
+        assert(t.totalInvestment == Tower.getCost(ttype))
     end
+
     print("[PASS] test_create_all_types")
+end
+
+local function test_upgrade_plan_is_read_only()
+    local t = Tower.new("gun", 100, 100)
+    local target = {id = 99}
+    t.target = target
+    t.cooldown = 0.4
+    local plan = t:getUpgradePlan()
+
+    assert(plan.cost == 40)
+    assert(plan.levelAfter == 2)
+    assert(plan.damageAfter == 14)
+    assert(plan.rangeAfter == 110)
+    assert(plan.fireRateAfter == 3)
+    assert(t.level == 1)
+    assert(t.damage == 8)
+    assert(t.range == 100)
+    assert(t.target == target)
+    assert(t.cooldown == 0.4)
+    assert(t.totalInvestment == 30)
+    print("[PASS] test_upgrade_plan_is_read_only")
 end
 
 local function test_invalid_type()
@@ -104,6 +127,7 @@ end
 
 test_create_all_types()
 test_invalid_type()
+test_upgrade_plan_is_read_only()
 test_gun_upgrade()
 test_antiair_targeting()
 test_gun_no_air()

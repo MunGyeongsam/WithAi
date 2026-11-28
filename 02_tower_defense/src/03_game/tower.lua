@@ -91,6 +91,7 @@ function Tower.new(towerType, x, y)
     self.targetAir = def.targetAir or false
     self.color = def.color
     self.name = def.name
+    self.totalInvestment = def.cost
     self.cooldown = 0
     self.target = nil
     return self
@@ -166,6 +167,24 @@ function Tower:getUpgradeCost()
     if not self:canUpgrade() then return nil end
     local def = TOWER_DEFS[self.type]
     return def.upgrades[self.level].cost
+end
+
+function Tower:getUpgradePlan()
+    if not self:canUpgrade() then return nil end
+
+    local def = TOWER_DEFS[self.type]
+    local upgrade = def.upgrades[self.level]
+    return {
+        cost = upgrade.cost,
+        levelAfter = self.level + 1,
+        damageAfter = upgrade.damage or self.damage,
+        rangeAfter = upgrade.range or self.range,
+        fireRateAfter = upgrade.fireRate or self.fireRate,
+        slowAfter = upgrade.slow or self.slow,
+        slowDurationAfter = self.slowDuration,
+        splashAfter = upgrade.splash or self.splash,
+        targetAirAfter = self.targetAir,
+    }
 end
 
 function Tower:upgrade()

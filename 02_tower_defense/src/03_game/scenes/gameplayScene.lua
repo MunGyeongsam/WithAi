@@ -16,6 +16,8 @@ local PlaceTowerTransaction =
     require("03_game.simulation.placeTowerTransaction")
 local StartWaveTransaction =
     require("03_game.simulation.startWaveTransaction")
+local UpgradeTowerTransaction =
+    require("03_game.simulation.upgradeTowerTransaction")
 
 local GameplayScene = {}
 
@@ -81,6 +83,7 @@ function GameplayScene.new(baseWidth, baseHeight, levelIndex)
         REMOVE_WALL = RemoveWallTransaction.handle,
         PLACE_TOWER = PlaceTowerTransaction.handle,
         START_WAVE = StartWaveTransaction.handle,
+        UPGRADE_TOWER = UpgradeTowerTransaction.handle,
     })
     self.commandResults = {}
     self.nextCommandId = 1

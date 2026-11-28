@@ -185,6 +185,32 @@ local function test_wave_spawned_enemy_receives_stable_id()
     print("[PASS] test_wave_spawned_enemy_receives_stable_id")
 end
 
+local function test_upgrade_tower_handler_is_registered()
+    local scene = GameplayScene.new(540, 960, 1)
+    scene:selectTowerType("gun")
+    tapScene(scene, 30, 90)
+    scene:update(1 / 60)
+    local tower = scene.towers[1]
+    local cooldown = tower.cooldown
+    scene.commandProcessor:enqueue({
+        id = 100,
+        type = "UPGRADE_TOWER",
+        tick = scene.gameState.tick,
+        payload = {towerId = tower.id},
+    })
+
+    scene:update(1 / 60)
+
+    assert(scene.commandResults[1].accepted == true)
+    assert(eventType(scene.commandResults[1]) == "TOWER_UPGRADED")
+    assert(tower.level == 2)
+    assert(tower.totalInvestment == 70)
+    assert(tower.cooldown <= cooldown)
+    assert(scene.economy.gold == 80)
+    assert(scene.gameState.revision == 2)
+    print("[PASS] test_upgrade_tower_handler_is_registered")
+end
+
 test_wall_command_commits_once_before_simulation()
 test_rejected_wall_command_preserves_scene_state()
 test_rerouted_enemy_moves_after_wall_commit()
@@ -193,4 +219,5 @@ test_same_tap_snapshot_enqueues_only_one_command()
 test_tower_reroute_and_attack_precede_enemy_movement()
 test_rejected_tower_command_preserves_scene_state()
 test_wave_spawned_enemy_receives_stable_id()
+test_upgrade_tower_handler_is_registered()
 print("\n=== All gameplay_command_harness tests passed ===")

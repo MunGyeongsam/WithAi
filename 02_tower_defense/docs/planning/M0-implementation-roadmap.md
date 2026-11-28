@@ -64,6 +64,8 @@
 ### M3 - 경제·판매·업그레이드 거래
 
 - 목표: 비용, 판매 환급, 업그레이드 실패 처리를 같은 거래 계약으로 통합한다.
+- 마일스톤: [M3 economy transactions](M3-economy-transactions.md)
+- 구현 계획: [TD-PLAN-003 M3 economy transaction 계획](TD-PLAN-003-M3-economy-transactions-plan.md)
 - 주요 결과: `EC-01`~`EC-08`, 총 투자액 환급, 입력 취소 불변.
 - 종료 조건: 반복 추가/제거에서 골드가 증가하지 않는다.
 - 전체 실행: 판매 확인 UX가 들어갈 때만 최소 실행.
