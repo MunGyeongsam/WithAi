@@ -1,6 +1,6 @@
 # 마일스톤 M3 - 경제·판매·업그레이드 거래
 
-> 상태: 계획 확정
+> 상태: 완료
 > 선행 마일스톤: [M2 path edit atomicity](M2-path-edit-atomicity.md)
 > 관련 GDD: [001 tower defense GDD](../design/001_2026-11-28_tower-defense-gdd.md)
 > 관련 ADR: [deterministic simulation command architecture](../architecture/002-deterministic-simulation-command-architecture.md)
@@ -187,6 +187,6 @@ event 순서를 포함한다.
 - [x] tower sell이 정책 환급액을 preview에서 계산하고 commit에서 대상 제거와
   같은 거래로 적용한다.
 - [x] `SELL_TOWER`가 모든 지상 적 join 성공 뒤에만 타워와 점유를 제거한다.
-- [ ] `EC-01`~`EC-08`이 단일 통합 harness에 관찰된다.
+- [x] `EC-01`~`EC-08`이 단일 통합 harness에 관찰된다.
 - [x] Lua 5.1/LuaJIT 전체 runner와 diagnostics가 통과한다.
 - [x] 입력·HUD·렌더링·밸런스 값·웨이브 데이터가 변경되지 않는다.
