@@ -137,9 +137,11 @@ RNG, ViewData, RenderEvent, 저장 상태를 요구하지 않는다. 초기 구�
    한 작업으로 변경한다.
 7. commit 중 실패는 설계하지 않는다. 발견하면 preview 누락으로 취급한다.
 8. reject와 취소는 `accepted=false` 결과만 반환하고 revision을 유지한다.
-9. 동일 명령에서 검증 순서는 phase → 명령 shape → 대상 셀/타입 → 점유 → 골드
-   → 후보 경로 → 적 점유/합류 순서로 고정한다. 같은 상황에서 여러 조건이
-   실패해도 항상 같은 첫 거절 코드가 반환된다.
+9. CommandProcessor는 handler에 전달하기 전에 `id`, `type`, `tick`, `payload`
+   envelope shape를 검증한다. 유효한 envelope 안에서 Transaction 검증 순서는
+   phase → payload shape → 대상 셀/타입 → 점유 → 골드 → 후보 경로 → 적
+   점유/합류 순서로 고정한다. 같은 상황에서 여러 조건이 실패해도 항상 같은 첫
+   거절 코드가 반환된다.
 10. 타워 생성처럼 실패 가능한 런타임 객체 작업은 commit 전에 detached
     인스턴스를 생성하고, commit은 검증된 값과 인스턴스를 붙이는 작업만 한다.
 11. `REMOVE_WALL`은 대상 셀이 wall인 경우만 유효하다. 빈 셀, 입·출구, 타워 셀은

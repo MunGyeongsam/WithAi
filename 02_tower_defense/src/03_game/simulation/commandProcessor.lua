@@ -3,11 +3,21 @@ local CommandResult = require("03_game.simulation.commandResult")
 local CommandProcessor = {}
 CommandProcessor.__index = CommandProcessor
 
+local function isFiniteNumber(value)
+    return type(value) == "number"
+        and value == value
+        and math.abs(value) < math.huge
+end
+
+local function isValidCommandId(value)
+    return isFiniteNumber(value) and value == math.floor(value)
+end
+
 local function isValidCommand(command)
     return type(command) == "table"
-        and type(command.id) == "number"
+        and isValidCommandId(command.id)
         and type(command.type) == "string"
-        and type(command.tick) == "number"
+        and isFiniteNumber(command.tick)
         and type(command.payload) == "table"
 end
 
@@ -16,7 +26,7 @@ local function isValidResult(result, command)
         and result.commandId == command.id
         and type(result.accepted) == "boolean"
         and type(result.code) == "string"
-        and type(result.revision) == "number"
+        and isFiniteNumber(result.revision)
         and type(result.events) == "table"
 end
 
@@ -34,9 +44,10 @@ function CommandProcessor.new(state, handlers)
 end
 
 function CommandProcessor:enqueue(command)
+    local validId = type(command) == "table" and isValidCommandId(command.id)
     local duplicate = type(command) == "table"
         and (self.pendingCommands[command] ~= nil
-            or (command.id ~= nil and self.pendingIds[command.id] ~= nil))
+            or (validId and self.pendingIds[command.id] ~= nil))
 
     self.queue[#self.queue + 1] = {
         command = command,
@@ -45,7 +56,7 @@ function CommandProcessor:enqueue(command)
 
     if type(command) == "table" then
         self.pendingCommands[command] = true
-        if command.id ~= nil then
+        if validId then
             self.pendingIds[command.id] = true
         end
     end
@@ -58,6 +69,8 @@ function CommandProcessor:pendingCount()
 end
 
 function CommandProcessor:drain()
+    assert(isFiniteNumber(self.state.revision), "state revision must be finite")
+
     local queue = self.queue
     self.queue = {}
     self.pendingIds = {}
@@ -66,7 +79,9 @@ function CommandProcessor:drain()
     local results = {}
     for _, queued in ipairs(queue) do
         local command = queued.command
-        local commandId = type(command) == "table" and command.id or nil
+        local commandId = type(command) == "table"
+            and isValidCommandId(command.id)
+            and command.id or nil
         if commandId == nil then
             commandId = false
         end
@@ -82,6 +97,9 @@ function CommandProcessor:drain()
             local result = self.handlers[command.type](self.state, command)
             assert(isValidResult(result, command),
                 "handler for " .. command.type .. " returned an invalid CommandResult")
+            assert(result.revision == self.state.revision,
+                "handler for " .. command.type ..
+                    " returned a revision that does not match state")
             results[#results + 1] = result
         end
     end

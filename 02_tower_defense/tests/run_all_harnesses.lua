@@ -20,6 +20,7 @@ local harnesses = {
     "data/levels_harness.lua",
     "scenes/gameplay_scene_harness.lua",
     "model/command_processor_harness.lua",
+    "model/place_wall_transaction_harness.lua",
 }
 
 local function quote(value)

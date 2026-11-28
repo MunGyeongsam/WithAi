@@ -2,7 +2,7 @@
 
 > 상태 문서 버전: 1
 > 최종 갱신: 2026-11-28
-> 기준 worklog: [019_2026-11-28_session.md](../../worklogs/019_2026-11-28_session.md)
+> 기준 worklog: [020_2026-11-28_session.md](../../worklogs/020_2026-11-28_session.md)
 > 관리 상태: 운영 중
 
 ## 목적
@@ -35,7 +35,7 @@
 | TD-M1-001 | M1 characterization harness 구현 | 완료 | P0 | TD-PLAN-001 완료 | [M1 마일스톤](M1-characterization-harness.md), [실행 계획](TD-PLAN-001-M1-characterization-plan.md), `017_2026-11-28_session.md` | M2 착수 계획으로 인계한다. |
 | TD-PLAN-002 | M2 경로 편집 원자성 착수 계획 | 완료 | P0 | TD-M1-001 완료 | [M2 마일스톤](M2-path-edit-atomicity.md), [착수 계획](TD-PLAN-002-M2-path-edit-atomicity-plan.md), `018_2026-11-28_session.md` | 다음 구현 세션에서 TD-M2-001 최소 Command 경계를 실행한다. |
 | TD-M2-001 | 최소 GameState·CommandResult·CommandProcessor 경계 | 완료 | P0 | TD-PLAN-002 완료 | [M2 마일스톤](M2-path-edit-atomicity.md), [TD-PLAN-002](TD-PLAN-002-M2-path-edit-atomicity-plan.md), `019_2026-11-28_session.md` | 첫 `PLACE_WALL` Transaction 작업으로 인계한다. |
-| TD-M2-002 | 첫 PLACE_WALL Transaction | 대기 | P0 | TD-M2-001 완료 | [M2 마일스톤](M2-path-edit-atomicity.md), [TD-PLAN-002](TD-PLAN-002-M2-path-edit-atomicity-plan.md) | 빈 적 목록 기준 preview/commit/reject 원자성과 M1 회귀를 구현한다. |
+| TD-M2-002 | 첫 PLACE_WALL Transaction | 완료 | P0 | TD-M2-001 완료 | [M2 마일스톤](M2-path-edit-atomicity.md), [TD-PLAN-002](TD-PLAN-002-M2-path-edit-atomicity-plan.md), `020_2026-11-28_session.md` | REMOVE_WALL과 적 합류 Transaction으로 인계한다. |
 | TD-004 | 레벨별 웨이브 데이터와 검증 | 대기 | P1 | M1~M3 완료 | [GDD](../design/001_2026-11-28_tower-defense-gdd.md), `009_2026-11-28_session.md` | 확정된 데이터·실행 경계를 따라 6/7/8웨이브를 구현 |
 
 ### 상태 정의
@@ -52,14 +52,14 @@
 
 ## 다음 세션
 
-- 우선 작업: `TD-M2-002`
-- 작업 형태: 첫 `PLACE_WALL` preview/commit/reject Transaction 구현
+- 우선 작업: `TD-M2-003`
+- 작업 형태: 벽 제거와 모든 지상 적의 순방향 합류 Transaction 구현
 - 현재 차단 요소: 없음
-- 시작 프롬프트 원본: [019_2026-11-28_session.md](../../worklogs/019_2026-11-28_session.md)의
+- 시작 프롬프트 원본: [020_2026-11-28_session.md](../../worklogs/020_2026-11-28_session.md)의
   `다음 세션 프롬프트`
-- 예상 수정 범위: 새 Transaction 계약 파일, `tests/model/` 하네스,
+- 예상 수정 범위: 합류 planner와 REMOVE_WALL Transaction, `tests/model/` 하네스,
   M2 검증 연결과 상태·새 worklog
-- 기본 제외 범위: 적 합류, 타워 배치, 기존 Scene/UI 연결, 밸런스, 입력·렌더링
+- 기본 제외 범위: 타워 배치, 기존 Scene/UI 연결, 밸런스, 입력·렌더링
 
 ## start-session 절차
 

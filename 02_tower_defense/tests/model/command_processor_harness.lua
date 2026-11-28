@@ -280,6 +280,94 @@ local function test_duplicate_pending_id_and_object_are_invalid()
     print("[PASS] test_duplicate_pending_id_and_object_are_invalid")
 end
 
+local function test_non_finite_envelope_numbers_are_invalid()
+    local state = newState()
+    local processor = CommandProcessor.new(state, {
+        OBSERVE = function(currentState, queuedCommand)
+            return CommandResult.committed(
+                queuedCommand.id,
+                currentState.revision
+            )
+        end,
+    })
+    local before = fingerprint(state)
+
+    local invalidCommands = {
+        command(0 / 0, "OBSERVE", 0, {}),
+        command(math.huge, "OBSERVE", 0, {}),
+        command(-math.huge, "OBSERVE", 0, {}),
+        command(20, "OBSERVE", 0 / 0, {}),
+        command(21, "OBSERVE", math.huge, {}),
+        command(22, "OBSERVE", -math.huge, {}),
+    }
+    for _, invalidCommand in ipairs(invalidCommands) do
+        processor:enqueue(invalidCommand)
+    end
+    local results = processor:drain()
+
+    assert(#results == #invalidCommands)
+    for _, result in ipairs(results) do
+        assert(result.accepted == false)
+        assert(result.code == "INVALID_COMMAND")
+        assert(result.revision == state.revision)
+    end
+    assert(results[1].commandId == false)
+    assert(results[2].commandId == false)
+    assert(results[3].commandId == false)
+    assert(results[4].commandId == 20)
+    assert(results[5].commandId == 21)
+    assert(results[6].commandId == 22)
+    assert(fingerprint(state) == before)
+    print("[PASS] test_non_finite_envelope_numbers_are_invalid")
+end
+
+local function test_handler_result_revision_must_match_state()
+    local invalidRevisions = {0, 0 / 0, math.huge, -math.huge}
+    for _, invalidRevision in ipairs(invalidRevisions) do
+        local state = newState()
+        local processor = CommandProcessor.new(state, {
+            OBSERVE = function(currentState, queuedCommand)
+                currentState.revision = 1
+                return CommandResult.committed(
+                    queuedCommand.id,
+                    invalidRevision
+                )
+            end,
+        })
+
+        processor:enqueue(command(30, "OBSERVE", 0, {}))
+        local ok, message = pcall(function()
+            processor:drain()
+        end)
+
+        assert(ok == false)
+        assert(state.revision == 1)
+        local text = tostring(message)
+        assert(text:find("invalid CommandResult", 1, true) ~= nil
+            or text:find("does not match state", 1, true) ~= nil)
+    end
+    print("[PASS] test_handler_result_revision_must_match_state")
+end
+
+local function test_invalid_state_revision_blocks_drain()
+    local invalidRevisions = {0 / 0, math.huge, -math.huge}
+    for _, invalidRevision in ipairs(invalidRevisions) do
+        local state = newState()
+        state.revision = invalidRevision
+        local processor = CommandProcessor.new(state, {})
+        processor:enqueue(nil)
+
+        local ok, message = pcall(function()
+            processor:drain()
+        end)
+
+        assert(ok == false)
+        assert(tostring(message):find("state revision must be finite", 1, true))
+        assert(processor:pendingCount() == 1)
+    end
+    print("[PASS] test_invalid_state_revision_blocks_drain")
+end
+
 local function test_game_state_defaults_and_references()
     local state = GameState.new()
     assert(state.revision == 0)
@@ -298,5 +386,8 @@ test_terminal_phase_is_rejected_by_handler()
 test_victory_phase_is_rejected_by_handler()
 test_handler_cannot_change_result_command_id()
 test_duplicate_pending_id_and_object_are_invalid()
+test_non_finite_envelope_numbers_are_invalid()
+test_handler_result_revision_must_match_state()
+test_invalid_state_revision_blocks_drain()
 test_game_state_defaults_and_references()
 print("\n=== All command_processor_harness tests passed ===")
