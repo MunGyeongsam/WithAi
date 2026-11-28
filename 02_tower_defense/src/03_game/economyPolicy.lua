@@ -49,4 +49,14 @@ function EconomyPolicy.getWallRefund(installationCost)
     )
 end
 
+function EconomyPolicy.getTowerRefund(totalInvestment)
+    local policy = EconomyPolicy.wall
+    assert(type(policy) == "table", "tower refund policy must be a table")
+    return EconomyPolicy.calculateRefund(
+        totalInvestment,
+        policy.refundRate,
+        policy.rounding
+    )
+end
+
 return EconomyPolicy

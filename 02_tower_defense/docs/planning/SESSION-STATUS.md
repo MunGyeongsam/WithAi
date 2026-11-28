@@ -2,7 +2,7 @@
 
 > 상태 문서 버전: 2
 > 최종 갱신: 2026-11-29
-> 기준 worklog: [026_2026-11-29_session.md](../../worklogs/026_2026-11-29_session.md)
+> 기준 worklog: [027_2026-11-29_session.md](../../worklogs/027_2026-11-29_session.md)
 > 관리 상태: 운영 중
 
 ## 목적
@@ -43,7 +43,7 @@
 | TD-M3-001 | 총 투자액과 UPGRADE_TOWER Transaction | 완료 | P0 | TD-PLAN-003 완료 | [M3 마일스톤](M3-economy-transactions.md), [TD-PLAN-003](TD-PLAN-003-M3-economy-transactions-plan.md), `024_2026-11-29_session.md` | wall refund 정책 결정 세션으로 인계한다. |
 | TD-M3-002 | 벽 환급 정책과 REMOVE_WALL refund | 완료 | P0 | TD-M3-001 완료 | [M3 마일스톤](M3-economy-transactions.md), [TD-PLAN-003](TD-PLAN-003-M3-economy-transactions-plan.md), `025_2026-11-29_session.md` | SELL_TOWER refund 정책 결정으로 인계한다. |
 | TD-OPS-002 | 외부 의존성 조사와 공통 수학 유틸 | 완료 | P3 | M0 로드맵과 현재 구현 확인 | [M0 로드맵](M0-implementation-roadmap.md), `026_2026-11-29_session.md` | 각 후보는 기능·성능 게이트가 열릴 때만 재검토한다. |
-| TD-M3-003 | SELL_TOWER path·join·refund Transaction | 보류 | P0 | TD-M3-002 완료, tower refund 정책 결정 필요 | [M3 마일스톤](M3-economy-transactions.md), [TD-PLAN-003](TD-PLAN-003-M3-economy-transactions-plan.md) | tower refund rate와 반올림 또는 wall policy 재사용을 확정한다. |
+| TD-M3-003 | SELL_TOWER path·join·refund Transaction | 완료 | P0 | TD-M3-002 완료 | [M3 마일스톤](M3-economy-transactions.md), [TD-PLAN-003](TD-PLAN-003-M3-economy-transactions-plan.md), `027_2026-11-29_session.md` | EC-01~EC-08 통합 harness와 M3 종료 판정으로 인계한다. |
 | TD-004 | 레벨별 웨이브 데이터와 검증 | 대기 | P1 | M1~M3 완료 | [GDD](../design/001_2026-11-28_tower-defense-gdd.md), `009_2026-11-28_session.md` | 확정된 데이터·실행 경계를 따라 6/7/8웨이브를 구현 |
 
 ### 상태 정의
@@ -60,13 +60,13 @@
 
 ## 다음 세션
 
-- 우선 작업: `TD-M3-003`
-- 작업 형태: tower refund 정책 확정 후 SELL_TOWER Transaction 구현
-- 현재 차단 요소: tower refund rate와 반올림 또는 wall policy 재사용 결정이 필요함
-- 시작 프롬프트 원본: [026_2026-11-29_session.md](../../worklogs/026_2026-11-29_session.md)의
+- 우선 작업: `TD-M3-004`
+- 작업 형태: EC-01~EC-08 통합 harness와 M3 종료 판정
+- 현재 차단 요소: 없음
+- 시작 프롬프트 원본: [027_2026-11-29_session.md](../../worklogs/027_2026-11-29_session.md)의
   `다음 세션 프롬프트`
-- 예상 수정 범위: 환급 policy 경계, SELL_TOWER Transaction, 관련 harness와 runner
-- 기본 제외 범위: 입력·HUD·렌더링·preview UX, 웨이브·밸런스 값
+- 예상 수정 범위: EC 통합 harness, runner, M3 종료 문서
+- 기본 제외 범위: 입력·HUD·렌더링·preview UX, 웨이브·밸런스 값, M4 구현
 
 ## start-session 절차
 

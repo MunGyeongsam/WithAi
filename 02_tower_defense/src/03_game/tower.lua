@@ -2,6 +2,7 @@
 -- tower.lua — 타워 객체 (Gun / Slow / Rocket / Anti-Air)
 -- ============================================================================
 local MathUtils = require("02_utils.mathUtils")
+local EconomyPolicy = require("03_game.economyPolicy")
 
 local Tower = {}
 Tower.__index = Tower
@@ -207,7 +208,7 @@ function Tower:getSellValue()
     for i = 1, self.level - 1 do
         total = total + (def.upgrades[i] and def.upgrades[i].cost or 0)
     end
-    return math.floor(total * 0.6)
+    return EconomyPolicy.getTowerRefund(total)
 end
 
 function Tower:draw()

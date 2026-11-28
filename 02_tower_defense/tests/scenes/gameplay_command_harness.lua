@@ -211,6 +211,31 @@ local function test_upgrade_tower_handler_is_registered()
     print("[PASS] test_upgrade_tower_handler_is_registered")
 end
 
+local function test_sell_tower_handler_is_registered()
+    local scene = GameplayScene.new(540, 960, 1)
+    scene:selectTowerType("gun")
+    tapScene(scene, 30, 90)
+    scene:update(1 / 60)
+    local tower = scene.towers[1]
+
+    scene.commandProcessor:enqueue({
+        id = 101,
+        type = "SELL_TOWER",
+        tick = scene.gameState.tick,
+        payload = {towerId = tower.id},
+    })
+    scene:update(1 / 60)
+
+    assert(scene.commandResults[1].accepted == true)
+    assert(eventType(scene.commandResults[1]) == "TOWER_SOLD")
+    assert(#scene.towers == 0)
+    assert(scene.map:getCellType(1, 2) == scene.map.CELL_EMPTY)
+    assert(scene.economy.gold == 138)
+    assert(scene.economy.totalEarned == 168)
+    assert(scene.gameState.revision == 2)
+    print("[PASS] test_sell_tower_handler_is_registered")
+end
+
 test_wall_command_commits_once_before_simulation()
 test_rejected_wall_command_preserves_scene_state()
 test_rerouted_enemy_moves_after_wall_commit()
@@ -220,4 +245,5 @@ test_tower_reroute_and_attack_precede_enemy_movement()
 test_rejected_tower_command_preserves_scene_state()
 test_wave_spawned_enemy_receives_stable_id()
 test_upgrade_tower_handler_is_registered()
+test_sell_tower_handler_is_registered()
 print("\n=== All gameplay_command_harness tests passed ===")
