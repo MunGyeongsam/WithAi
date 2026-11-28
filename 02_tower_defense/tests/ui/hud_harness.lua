@@ -92,6 +92,7 @@ local function test_hud_consumption_fixture_detects_unconsumed_tap()
     end
 
     tap(scene, x, y)
+    scene:update(1 / 60)
 
     local col, row = scene.map:pixelToCell(x, y)
     assert(scene.map:getCellType(col, row) == scene.map.CELL_WALL)
@@ -120,6 +121,7 @@ local function test_tap_outside_hud_places_wall()
     local scene = newScene()
 
     tap(scene, 30, 90)
+    scene:update(1 / 60)
 
     assert(scene.map:getCellType(1, 2) == scene.map.CELL_WALL)
     assert(scene.economy:getGold() == 145)
@@ -143,9 +145,11 @@ end
 local function test_failed_placement_keeps_state_fingerprint_unchanged()
     local scene = newScene()
     tap(scene, 30, 90)
+    scene:update(1 / 60)
     local before = stateFingerprint(scene)
 
     tap(scene, 30, 90)
+    scene:update(1 / 60)
 
     assert(stateFingerprint(scene) == before)
     print("[PASS] test_failed_placement_keeps_state_fingerprint_unchanged")

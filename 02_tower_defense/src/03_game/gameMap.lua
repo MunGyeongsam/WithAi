@@ -15,6 +15,7 @@
 --   4 = 출구점 (적 목표)
 
 local Pathfinder = require("03_game.pathfinder")
+local PathReroute = require("03_game.pathReroute")
 
 local GameMap = {}
 GameMap.__index = GameMap
@@ -25,6 +26,10 @@ local CELL_WALL = 1
 local CELL_TOWER = 2
 local CELL_ENTRY = 3
 local CELL_EXIT = 4
+
+function GameMap.isWalkableCell(cell)
+    return cell == CELL_EMPTY or cell == CELL_ENTRY or cell == CELL_EXIT
+end
 
 function GameMap.new(config)
     local self = setmetatable({}, GameMap)
@@ -53,13 +58,13 @@ function GameMap:_initGrid()
     self.grid[self.exitRow][self.exitCol] = CELL_EXIT
 end
 
-function GameMap:_makePathGrid()
+local function makePathGrid(grid, rows, cols)
     local tempGrid = {}
-    for row = 1, self.rows do
+    for row = 1, rows do
         tempGrid[row] = {}
-        for col = 1, self.cols do
-            local cell = self.grid[row][col]
-            if cell == CELL_EMPTY or cell == CELL_ENTRY or cell == CELL_EXIT then
+        for col = 1, cols do
+            local cell = grid[row][col]
+            if GameMap.isWalkableCell(cell) then
                 tempGrid[row][col] = 0
             else
                 tempGrid[row][col] = 1
@@ -69,45 +74,104 @@ function GameMap:_makePathGrid()
     return tempGrid
 end
 
+function GameMap:_makePathGrid()
+    return makePathGrid(self.grid, self.rows, self.cols)
+end
+
+local function pathFromGrid(grid, cols, rows, entryCol, entryRow,
+        exitCol, exitRow)
+    return Pathfinder.findPath(
+        grid, cols, rows,
+        entryCol, entryRow,
+        exitCol, exitRow
+    )
+end
+
 function GameMap:_recalcPath()
-    local tempGrid = self:_makePathGrid()
-    self.currentPath = Pathfinder.findPath(
-        tempGrid, self.cols, self.rows,
-        self.entryCol, self.entryRow,
-        self.exitCol, self.exitRow
+    self.currentPath = pathFromGrid(
+        self:_makePathGrid(),
+        self.cols,
+        self.rows,
+        self.entryCol,
+        self.entryRow,
+        self.exitCol,
+        self.exitRow
     )
 end
 
---- 벽 또는 타워 배치 가능 여부 (경로 차단하지 않는지 확인)
-function GameMap:canPlace(col, row)
+function GameMap:_planPlacement(col, row, cellType, enemies)
     if col < 1 or col > self.cols or row < 1 or row > self.rows then
-        return false
+        return nil
     end
-    local cell = self.grid[row][col]
-    if cell ~= CELL_EMPTY then
-        return false
+    if self.grid[row][col] ~= CELL_EMPTY then
+        return nil
     end
 
-    local tempGrid = self:_makePathGrid()
-    return Pathfinder.canBlock(
-        tempGrid, self.cols, self.rows,
-        col, row,
+    local candidateGrid = {}
+    for gridRow = 1, self.rows do
+        candidateGrid[gridRow] = {}
+        for gridCol = 1, self.cols do
+            candidateGrid[gridRow][gridCol] = self.grid[gridRow][gridCol]
+        end
+    end
+    candidateGrid[row][col] = cellType
+
+    local pathGrid = makePathGrid(candidateGrid, self.rows, self.cols)
+
+    local path = pathFromGrid(
+        pathGrid, self.cols, self.rows,
         self.entryCol, self.entryRow,
         self.exitCol, self.exitRow
     )
+    if not path then
+        return nil
+    end
+
+    local joins = PathReroute.plan(
+        candidateGrid, self.rows, self.cols, self.cellSize, path, enemies,
+        GameMap.isWalkableCell
+    )
+    if not joins then
+        return nil
+    end
+
+    return {
+        grid = candidateGrid,
+        path = path,
+        joins = joins,
+    }
 end
 
-function GameMap:placeWall(col, row)
-    if not self:canPlace(col, row) then return false end
-    self.grid[row][col] = CELL_WALL
-    self:_recalcPath()
+function GameMap:_commitPlacement(plan, enemies)
+    self.grid = plan.grid
+    self.currentPath = plan.path
+
+    local pathPixels = self:getPathPixels()
+    for index, enemy in ipairs(enemies or {}) do
+        local targetIndex = plan.joins[index]
+        if targetIndex and targetIndex > 0
+            and type(enemy.updatePath) == "function" then
+            enemy:updatePath(pathPixels, targetIndex)
+        end
+    end
+end
+
+--- 벽 또는 타워 배치 가능 여부 (경로 차단과 적 합류를 확인)
+function GameMap:canPlace(col, row, enemies)
+    return self:_planPlacement(col, row, CELL_WALL, enemies) ~= nil
+end
+
+function GameMap:placeWall(col, row, enemies)
+    local plan = self:_planPlacement(col, row, CELL_WALL, enemies)
+    if not plan then return false end
+    self:_commitPlacement(plan, enemies)
     return true
 end
 
-function GameMap:placeTower(col, row)
-    if not self:canPlace(col, row) then return false end
-    self.grid[row][col] = CELL_TOWER
-    self:_recalcPath()
+function GameMap:placeTower(col, row, enemies)
+    local plan = self:_planPlacement(col, row, CELL_TOWER, enemies)
+    if not plan then return false end
+    self:_commitPlacement(plan, enemies)
     return true
 end
 

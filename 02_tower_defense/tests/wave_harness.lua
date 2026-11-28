@@ -61,6 +61,20 @@ local function test_all_waves()
     print("[PASS] test_all_waves")
 end
 
+local function test_final_wave_marks_campaign_complete_on_start()
+    local wm = WaveManager.new()
+
+    for _ = 1, 9 do
+        assert(wm:startNextWave() == true)
+        wm.spawning = false
+    end
+
+    assert(wm:startNextWave() == true)
+    assert(wm.allWavesComplete == true,
+        "the final active wave should make the campaign completion known")
+    print("[PASS] test_final_wave_marks_campaign_complete_on_start")
+end
+
 local function test_queue_delay_and_completion()
     local wm = WaveManager.new()
     local groundWP = {{x = 0, y = 0}, {x = 100, y = 0}}
@@ -115,6 +129,7 @@ test_init()
 test_start_wave()
 test_spawn()
 test_all_waves()
+test_final_wave_marks_campaign_complete_on_start()
 test_queue_delay_and_completion()
 test_group_order_and_spawning_completion_tick()
 print("\n=== All wave_harness tests passed ===")

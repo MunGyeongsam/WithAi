@@ -7,6 +7,10 @@ local WaveManager = require("03_game.waveManager")
 local Economy = require("03_game.economy")
 local Levels = require("03_game.levels")
 local Hud = require("04_ui.hud")
+local GameState = require("03_game.simulation.gameState")
+local CommandProcessor = require("03_game.simulation.commandProcessor")
+local PlaceWallTransaction =
+    require("03_game.simulation.placeWallTransaction")
 
 local GameplayScene = {}
 GameplayScene.__index = GameplayScene
@@ -38,6 +42,19 @@ function GameplayScene.new(baseWidth, baseHeight, levelIndex)
     self.towers = {}
     self.enemies = {}
     self.state = STATE_BUILD
+    self.gameState = GameState.new({
+        phase = self.state,
+        map = self.map,
+        economy = self.economy,
+        enemies = self.enemies,
+        towers = self.towers,
+        wave = self.waveManager,
+    })
+    self.commandProcessor = CommandProcessor.new(self.gameState, {
+        PLACE_WALL = PlaceWallTransaction.handle,
+    })
+    self.commandResults = {}
+    self.nextCommandId = 1
 
     -- 배치 상태
     self.placeMode = PLACE_WALL         -- "wall" or "tower"
@@ -51,8 +68,42 @@ end
 
 function GameplayScene:onEnter() end
 
+function GameplayScene:_syncGameStateReferences()
+    self.gameState.phase = self.state
+    self.gameState.map = self.map
+    self.gameState.economy = self.economy
+    self.gameState.enemies = self.enemies
+    self.gameState.towers = self.towers
+    self.gameState.wave = self.waveManager
+end
+
+function GameplayScene:_applyCommandResults(results)
+    self.commandResults = results
+    local pathPixels
+    for _, result in ipairs(results) do
+        if result.accepted then
+            for _, event in ipairs(result.events) do
+                if event.type == "WALL_PLACED" then
+                    pathPixels = pathPixels or self.map:getPathPixels()
+                    for index, targetIndex in ipairs(event.reroutes) do
+                        local enemy = self.enemies[index]
+                        if enemy and targetIndex > 0
+                            and type(enemy.updatePath) == "function" then
+                            enemy:updatePath(pathPixels, targetIndex)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 function GameplayScene:update(dt)
+    self:_syncGameStateReferences()
+    self:_applyCommandResults(self.commandProcessor:drain())
+
     if self.state == STATE_GAMEOVER or self.state == STATE_VICTORY then
+        self.gameState.phase = self.state
         return
     end
 
@@ -129,6 +180,9 @@ function GameplayScene:update(dt)
     if self.economy:isGameOver() then
         self.state = STATE_GAMEOVER
     end
+
+    self.gameState.tick = self.gameState.tick + dt
+    self.gameState.phase = self.state
 end
 
 function GameplayScene:setInputSnapshot(snapshot)
@@ -150,31 +204,24 @@ function GameplayScene:setInputSnapshot(snapshot)
     local col, row = self.map:pixelToCell(tapX, tapY + self.mapOffsetY)
 
     if self.placeMode == PLACE_WALL then
-        if self.economy:canAfford(WALL_COST) and self.map:canPlace(col, row) then
-            if self.map:placeWall(col, row) then
-                self.economy:spend(WALL_COST)
-                self:_updateEnemyPaths()
-            end
-        end
+        self:_syncGameStateReferences()
+        self.commandProcessor:enqueue({
+            id = self.nextCommandId,
+            type = "PLACE_WALL",
+            tick = self.gameState.tick,
+            payload = {col = col, row = row},
+        })
+        self.nextCommandId = self.nextCommandId + 1
     elseif self.placeMode == PLACE_TOWER then
         local cost = Tower.getCost(self.selectedTowerType)
-        if self.economy:canAfford(cost) and self.map:canPlace(col, row) then
-            if self.map:placeTower(col, row) then
+        if self.economy:canAfford(cost) then
+            if self.map:placeTower(col, row, self.enemies) then
                 self.economy:spend(cost)
                 local px, py = self.map:cellToPixel(col, row)
                 local tower = Tower.new(self.selectedTowerType, px, py)
                 self.towers[#self.towers + 1] = tower
-                self:_updateEnemyPaths()
             end
         end
-    end
-end
-
-function GameplayScene:_updateEnemyPaths()
-    local pathPixels = self.map:getPathPixels()
-    if not pathPixels then return end
-    for _, enemy in ipairs(self.enemies) do
-        enemy:updatePath(pathPixels)
     end
 end
 

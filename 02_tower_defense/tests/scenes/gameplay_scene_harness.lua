@@ -379,10 +379,10 @@ local function test_completed_wave_returns_to_build()
     return true
 end
 
-local function test_tenth_wave_completion_stays_in_build()
+local function test_nonfinal_wave_completion_returns_to_build()
     local scene = newScene()
     scene.state = GameplayScene.STATE_WAVE
-    scene.waveManager.currentWave = 10
+    scene.waveManager.currentWave = 9
     resetTrace()
 
     scene:update(1 / 60)
@@ -395,7 +395,21 @@ local function test_tenth_wave_completion_stays_in_build()
         "wave:progress",
         "economy:gameover",
     })
-    print("[PASS] test_tenth_wave_completion_stays_in_build")
+    print("[PASS] test_nonfinal_wave_completion_returns_to_build")
+    return true
+end
+
+local function test_final_active_wave_completion_enters_victory()
+    local scene = newScene()
+    scene.state = GameplayScene.STATE_WAVE
+    scene.waveManager.currentWave = 10
+    scene.waveManager.allWavesComplete = true
+    resetTrace()
+
+    scene:update(1 / 60)
+
+    assert(scene.state == "victory")
+    print("[PASS] test_final_active_wave_completion_enters_victory")
     return true
 end
 
@@ -447,7 +461,8 @@ test_tower_kill_pays_reward_in_same_update()
 test_enemy_exit_and_death_update_economy()
 test_spawn_runs_after_enemy_movement()
 test_completed_wave_returns_to_build()
-test_tenth_wave_completion_stays_in_build()
+test_nonfinal_wave_completion_returns_to_build()
+test_final_active_wave_completion_enters_victory()
 test_gameover_check_follows_wave_transition()
 test_terminal_states_skip_normal_update()
 print("\n=== All gameplay_scene_harness tests passed ===")

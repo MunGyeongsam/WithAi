@@ -102,6 +102,26 @@ local function test_invalid_path_updates_are_noop()
     print("[PASS] test_invalid_path_updates_are_noop")
 end
 
+local function test_path_update_heads_to_planned_join()
+    local e = Enemy.new("normal",
+        {{x = 0, y = 0}, {x = 30, y = 0}, {x = 60, y = 0}},
+        {x = 0, y = 0}, {x = 60, y = 0})
+    local newPath = {
+        {x = 10, y = 0},
+        {x = 10, y = 30},
+        {x = 60, y = 30},
+        {x = 60, y = 0},
+    }
+
+    e:updatePath(newPath, 3)
+    e:update(1 / 60)
+
+    assert(e.waypointIndex == 2)
+    assert(e.x >= 0 and e.x < 60)
+    assert(e.y >= 0 and e.y <= 30)
+    print("[PASS] test_path_update_heads_to_planned_join")
+end
+
 test_ground_create()
 test_flyer_create()
 test_movement()
@@ -111,4 +131,5 @@ test_slow()
 test_path_update()
 test_flyer_ignores_path_update()
 test_invalid_path_updates_are_noop()
+test_path_update_heads_to_planned_join()
 print("\n=== All enemy_harness tests passed ===")

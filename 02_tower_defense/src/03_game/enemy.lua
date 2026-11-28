@@ -96,26 +96,32 @@ function Enemy.new(enemyType, waypoints, entryPixel, exitPixel)
     return self
 end
 
-function Enemy:updatePath(newWaypoints)
+function Enemy:updatePath(newWaypoints, targetIndex)
     -- 지상 적이 경로 갱신을 받을 때 (맵 변경 시)
     if self.flying then return end
     if not newWaypoints or #newWaypoints == 0 then return end
 
-    -- 가장 가까운 새 웨이포인트를 찾아 진행 연결
-    local bestIdx = 1
-    local bestDist = math.huge
-    for i, wp in ipairs(newWaypoints) do
-        local dx = wp.x - self.x
-        local dy = wp.y - self.y
-        local d = dx * dx + dy * dy
-        if d < bestDist then
-            bestDist = d
-            bestIdx = i
+    if not targetIndex then
+        targetIndex = 1
+        local bestDistance = math.huge
+        for index, waypoint in ipairs(newWaypoints) do
+            local dx = waypoint.x - self.x
+            local dy = waypoint.y - self.y
+            local distance = dx * dx + dy * dy
+            if distance < bestDistance then
+                bestDistance = distance
+                targetIndex = index
+            end
         end
+    end
+    if targetIndex < 1 or targetIndex > #newWaypoints then
+        return
     end
 
     self.waypoints = newWaypoints
-    self.waypointIndex = bestIdx
+    self.waypointIndex = targetIndex - 1
+    self.progress = math.max(0, self.waypointIndex - 1)
+        / math.max(1, #newWaypoints - 1)
 end
 
 function Enemy:update(dt)
@@ -155,7 +161,8 @@ function Enemy:update(dt)
     end
 
     -- 진행도
-    self.progress = (self.waypointIndex - 1) / math.max(1, #self.waypoints - 1)
+    self.progress = math.max(0, self.waypointIndex - 1)
+        / math.max(1, #self.waypoints - 1)
 end
 
 function Enemy:applySlow(amount, duration)

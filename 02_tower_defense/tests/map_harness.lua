@@ -98,6 +98,47 @@ local function test_path_update_on_place()
     print("[PASS] test_path_update_on_place")
 end
 
+local function newRerouteEnemy(x, y)
+    local enemy = {
+        x = x,
+        y = y,
+        flying = false,
+        progress = 0,
+    }
+    function enemy:updatePath(path, targetIndex)
+        self.waypoints = path
+        self.targetIndex = targetIndex
+    end
+    return enemy
+end
+
+local function test_place_with_safe_enemy_reroute()
+    local map = GameMap.new({cols = 5, rows = 5, cellSize = 60,
+        entryCol = 3, entryRow = 1, exitCol = 3, exitRow = 5})
+    local enemy = newRerouteEnemy(150, 30)
+
+    assert(map:placeWall(3, 2, {enemy}) == true)
+    local pathPixels = map:getPathPixels()
+    assert(#enemy.waypoints == #pathPixels)
+    assert(enemy.waypoints[1].x == pathPixels[1].x)
+    assert(enemy.waypoints[1].y == pathPixels[1].y)
+    assert(enemy.targetIndex ~= nil)
+    print("[PASS] test_place_with_safe_enemy_reroute")
+end
+
+local function test_reject_placement_without_safe_enemy_join()
+    local map = GameMap.new({cols = 5, rows = 5, cellSize = 60,
+        entryCol = 3, entryRow = 1, exitCol = 3, exitRow = 5})
+    local enemy = newRerouteEnemy(30, 90)
+    local before = map:getPath()
+
+    assert(map:placeWall(1, 2, {enemy}) == false)
+    assert(map:getCellType(1, 2) == GameMap.CELL_EMPTY)
+    assert(map:getPath() == before)
+    assert(enemy.waypoints == nil)
+    print("[PASS] test_reject_placement_without_safe_enemy_join")
+end
+
 test_init()
 test_place_wall()
 test_cannot_place_on_entry()
@@ -107,4 +148,6 @@ test_place_tower()
 test_remove()
 test_remove_failure_contract()
 test_path_update_on_place()
+test_place_with_safe_enemy_reroute()
+test_reject_placement_without_safe_enemy_join()
 print("\n=== All map_harness tests passed ===")

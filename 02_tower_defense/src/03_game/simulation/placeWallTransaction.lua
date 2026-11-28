@@ -1,6 +1,7 @@
 local CommandResult = require("03_game.simulation.commandResult")
 local GameMap = require("03_game.gameMap")
 local Pathfinder = require("03_game.pathfinder")
+local PathReroute = require("03_game.pathReroute")
 
 local PlaceWallTransaction = {}
 
@@ -52,9 +53,7 @@ local function pathGridFrom(grid, rows, cols)
         pathGrid[row] = {}
         for col = 1, cols do
             local cell = grid[row][col]
-            if cell == GameMap.CELL_EMPTY
-                or cell == GameMap.CELL_ENTRY
-                or cell == GameMap.CELL_EXIT then
+            if GameMap.isWalkableCell(cell) then
                 pathGrid[row][col] = 0
             else
                 pathGrid[row][col] = 1
@@ -70,6 +69,55 @@ local function copyArrayReferences(array)
         copied[index] = value
     end
     return copied
+end
+
+local function sameNumberArray(left, right)
+    if type(left) ~= "table" or type(right) ~= "table"
+        or #left ~= #right then
+        return false
+    end
+    for index, value in ipairs(left) do
+        if type(value) ~= "number" or value ~= right[index] then
+            return false
+        end
+    end
+    return true
+end
+
+local function snapshotEnemies(enemies)
+    local snapshot = {}
+    for index, enemy in ipairs(enemies) do
+        snapshot[index] = {
+            reference = enemy,
+            x = enemy.x,
+            y = enemy.y,
+            progress = enemy.progress,
+            flying = enemy.flying,
+            dead = enemy.dead,
+            reachedEnd = enemy.reachedEnd,
+        }
+    end
+    return snapshot
+end
+
+local function sameEnemies(left, right)
+    if #left ~= #right then
+        return false
+    end
+    for index, enemy in ipairs(left) do
+        local snapshot = right[index]
+        if type(snapshot) ~= "table"
+            or enemy ~= snapshot.reference
+            or enemy.x ~= snapshot.x
+            or enemy.y ~= snapshot.y
+            or enemy.progress ~= snapshot.progress
+            or enemy.flying ~= snapshot.flying
+            or enemy.dead ~= snapshot.dead
+            or enemy.reachedEnd ~= snapshot.reachedEnd then
+            return false
+        end
+    end
+    return true
 end
 
 local function snapshotState(state)
@@ -93,6 +141,7 @@ local function snapshotState(state)
         totalSpent = state.economy.totalSpent,
         totalEarned = state.economy.totalEarned,
         enemies = copyArrayReferences(state.enemies),
+        enemySnapshot = snapshotEnemies(state.enemies),
         towers = copyArrayReferences(state.towers),
         waveCurrentWave = state.wave.currentWave,
         waveQueue = copyArrayReferences(state.wave.spawnQueue or {}),
@@ -168,6 +217,7 @@ local function matchesSnapshot(state, snapshot)
         and state.economy.totalSpent == snapshot.totalSpent
         and state.economy.totalEarned == snapshot.totalEarned
         and sameReferences(state.enemies, snapshot.enemies)
+        and sameEnemies(state.enemies, snapshot.enemySnapshot)
         and sameReferences(state.towers, snapshot.towers)
         and state.wave.currentWave == snapshot.waveCurrentWave
         and sameReferences(state.wave.spawnQueue or {}, snapshot.waveQueue)
@@ -183,6 +233,7 @@ local function matchesPublicPreview(preview, expected)
         and preview.col == expected.col
         and preview.row == expected.row
         and preview.cost == expected.cost
+        and sameNumberArray(preview.reroutes, expected.reroutes)
         and sameGrid(preview.grid, expected.grid, expected.rows, expected.cols)
         and samePath(preview.path, expected.path)
 end
@@ -246,7 +297,11 @@ function PlaceWallTransaction.preview(state, command)
         return rejected("PATH_BLOCKED")
     end
 
-    if #state.enemies ~= 0 then
+    local reroutes = PathReroute.plan(
+        candidateGrid, map.rows, map.cols, map.cellSize,
+        candidatePath, state.enemies, GameMap.isWalkableCell
+    )
+    if not reroutes then
         return rejected("NO_SAFE_JOIN")
     end
 
@@ -258,6 +313,7 @@ function PlaceWallTransaction.preview(state, command)
         grid = copyGrid(candidateGrid, map.rows, map.cols),
         path = copyPath(candidatePath),
         cost = WALL_COST,
+        reroutes = copyArrayReferences(reroutes),
     }
     previewPlans[result] = {
         state = state,
@@ -268,6 +324,7 @@ function PlaceWallTransaction.preview(state, command)
             col = result.col,
             row = result.row,
             cost = result.cost,
+            reroutes = copyArrayReferences(result.reroutes),
             rows = map.rows,
             cols = map.cols,
             grid = copyGrid(result.grid, map.rows, map.cols),
@@ -281,6 +338,7 @@ function PlaceWallTransaction.preview(state, command)
         col = col,
         row = row,
         cost = WALL_COST,
+        reroutes = copyArrayReferences(reroutes),
     }
     return result
 end
@@ -339,6 +397,7 @@ function PlaceWallTransaction.handle(state, command)
             col = previewPlans[preview].col,
             row = previewPlans[preview].row,
             cost = previewPlans[preview].cost,
+            reroutes = copyArrayReferences(previewPlans[preview].reroutes),
         },
     })
 end

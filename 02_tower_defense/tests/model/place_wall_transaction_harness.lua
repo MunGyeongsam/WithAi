@@ -330,6 +330,56 @@ local function test_mutated_public_preview_cannot_commit()
     return true
 end
 
+local function test_mutated_reroute_preview_cannot_commit()
+    local enemy = {
+        id = 1,
+        x = 150,
+        y = 30,
+        flying = false,
+        progress = 0,
+        dead = false,
+    }
+    local state = newState({enemies = {enemy}})
+    local preview = PlaceWallTransaction.preview(state, command(28, 3, 2))
+    preview.reroutes[1] = preview.reroutes[1] + 1
+    local before = fingerprint(state)
+
+    local ok, message = pcall(function()
+        PlaceWallTransaction.commit(state, preview)
+    end)
+
+    assert(ok == false)
+    assert(tostring(message):find("preview data changed", 1, true) ~= nil)
+    assert(fingerprint(state) == before)
+    print("[PASS] test_mutated_reroute_preview_cannot_commit")
+    return true
+end
+
+local function test_enemy_movement_invalidates_reroute_preview()
+    local enemy = {
+        id = 1,
+        x = 150,
+        y = 30,
+        flying = false,
+        progress = 0,
+        dead = false,
+    }
+    local state = newState({enemies = {enemy}})
+    local preview = PlaceWallTransaction.preview(state, command(29, 3, 2))
+    enemy.x = enemy.x + 1
+    local before = fingerprint(state)
+
+    local ok, message = pcall(function()
+        PlaceWallTransaction.commit(state, preview)
+    end)
+
+    assert(ok == false)
+    assert(tostring(message):find("transaction inputs changed", 1, true) ~= nil)
+    assert(fingerprint(state) == before)
+    print("[PASS] test_enemy_movement_invalidates_reroute_preview")
+    return true
+end
+
 local function test_invalid_phase_has_highest_priority()
     local state = newState({phase = "gameover"})
     state.economy.gold = 0
@@ -384,10 +434,28 @@ local function test_blocked_path_preserves_every_state_field()
     return true
 end
 
-local function test_empty_enemy_list_only_allows_transaction()
+local function test_unsafe_enemy_join_rejects_transaction()
     local state = newState({enemies = {{id = 1}}})
     assertRejected("NO_SAFE_JOIN", state, command(9, 1, 2))
-    print("[PASS] test_empty_enemy_list_only_allows_transaction")
+    print("[PASS] test_unsafe_enemy_join_rejects_transaction")
+    return true
+end
+
+local function test_safe_enemy_join_allows_transaction()
+    local enemy = {
+        id = 1,
+        x = 150,
+        y = 30,
+        flying = false,
+        progress = 0,
+        dead = false,
+    }
+    local state = newState({enemies = {enemy}})
+    local preview = PlaceWallTransaction.preview(state, command(27, 3, 2))
+
+    assert(preview.accepted == true)
+    assert(preview.code == "READY")
+    print("[PASS] test_safe_enemy_join_allows_transaction")
     return true
 end
 
@@ -419,6 +487,8 @@ test_same_revision_input_change_invalidates_preview()
 test_large_gold_change_with_same_string_is_rejected()
 test_preview_cannot_be_committed_twice()
 test_mutated_public_preview_cannot_commit()
+test_mutated_reroute_preview_cannot_commit()
+test_enemy_movement_invalidates_reroute_preview()
 test_non_finite_economy_state_is_asserted_before_commit()
 test_unrepresentable_commit_deltas_preserve_state()
 test_invalid_phase_has_highest_priority()
@@ -427,6 +497,7 @@ test_out_of_range_cell_precedes_occupancy_and_gold()
 test_occupied_cell_precedes_gold()
 test_insufficient_gold_precedes_path()
 test_blocked_path_preserves_every_state_field()
-test_empty_enemy_list_only_allows_transaction()
+test_unsafe_enemy_join_rejects_transaction()
+test_safe_enemy_join_allows_transaction()
 test_processor_commits_before_subsequent_simulation()
 print("\n=== All place_wall_transaction_harness tests passed ===")

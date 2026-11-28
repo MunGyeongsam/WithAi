@@ -48,6 +48,7 @@ function WaveManager:startNextWave()
     end
 
     self.currentWave = self.currentWave + 1
+    self.allWavesComplete = self.currentWave >= self.totalWaves
     self.spawnQueue = {}
     self.spawnTimer = 0
     self.spawning = true
