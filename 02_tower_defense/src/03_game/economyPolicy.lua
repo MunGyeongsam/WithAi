@@ -1,3 +1,5 @@
+local MathUtils = require("02_utils.mathUtils")
+
 local EconomyPolicy = {
     wall = {
         refundRate = 0.6,
@@ -25,7 +27,7 @@ function EconomyPolicy.calculateRefund(amount, refundRate, rounding)
     if rounding == "floor" then
         refund = math.floor(rawRefund)
     elseif rounding == "round" then
-        refund = math.floor(rawRefund + 0.5)
+        refund = MathUtils.roundHalfUp(rawRefund)
     elseif rounding == "ceil" then
         refund = math.ceil(rawRefund)
     else

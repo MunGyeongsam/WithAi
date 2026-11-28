@@ -1,6 +1,8 @@
 -- ============================================================================
 -- enemy.lua — 적 유닛 (지상 + 공중)
 -- ============================================================================
+local MathUtils = require("02_utils.mathUtils")
+
 local Enemy = {}
 Enemy.__index = Enemy
 
@@ -105,9 +107,9 @@ function Enemy:updatePath(newWaypoints, targetIndex)
         targetIndex = 1
         local bestDistance = math.huge
         for index, waypoint in ipairs(newWaypoints) do
-            local dx = waypoint.x - self.x
-            local dy = waypoint.y - self.y
-            local distance = dx * dx + dy * dy
+            local distance = MathUtils.distanceSquared(
+                self.x, self.y, waypoint.x, waypoint.y
+            )
             if distance < bestDistance then
                 bestDistance = distance
                 targetIndex = index
@@ -218,7 +220,9 @@ function Enemy:update(dt)
 
     local dx = target.x - self.x
     local dy = target.y - self.y
-    local dist = math.sqrt(dx * dx + dy * dy)
+    local dist = math.sqrt(MathUtils.distanceSquared(
+        self.x, self.y, target.x, target.y
+    ))
     local move = self.speed * dt
 
     if dist <= move then

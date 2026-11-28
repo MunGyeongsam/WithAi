@@ -1,3 +1,5 @@
+local MathUtils = require("02_utils.mathUtils")
+
 local PathReroute = {}
 
 local EPSILON = 0.000001
@@ -259,9 +261,9 @@ function PathReroute.plan(grid, rows, cols, cellSize, path, enemies,
                             enemy.x, enemy.y, targetX, targetY,
                             isWalkableCell
                         ) then
-                        local dx = targetX - enemy.x
-                        local dy = targetY - enemy.y
-                        local distanceSquared = dx * dx + dy * dy
+                        local distanceSquared = MathUtils.distanceSquared(
+                            enemy.x, enemy.y, targetX, targetY
+                        )
                         if distanceSquared > EPSILON
                             and distanceSquared < bestDistanceSquared then
                             bestIndex = pathIndex

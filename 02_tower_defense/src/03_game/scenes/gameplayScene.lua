@@ -2,6 +2,7 @@
 -- gameplayScene.lua — 메인 게임플레이 (미로 빌딩 TD)
 -- ============================================================================
 local GameMap = require("03_game.gameMap")
+local MathUtils = require("02_utils.mathUtils")
 local WaveManager = require("03_game.waveManager")
 local Economy = require("03_game.economy")
 local Levels = require("03_game.levels")
@@ -127,9 +128,13 @@ function GameplayScene:update(dt)
                 if proj.splash and proj.splash > 0 then
                     for _, enemy in ipairs(self.enemies) do
                         if enemy ~= proj.target and not enemy.dead then
-                            local dx = enemy.x - proj.targetX
-                            local dy = enemy.y - proj.targetY
-                            if (dx * dx + dy * dy) <= (proj.splash * proj.splash) then
+                            local distanceSquared =
+                                MathUtils.distanceSquared(
+                                    proj.targetX, proj.targetY,
+                                    enemy.x, enemy.y
+                                )
+                            if distanceSquared <=
+                                    proj.splash * proj.splash then
                                 enemy:takeDamage(proj.damage * 0.3)
                                 if proj.slow and proj.slow > 0 then
                                     enemy:applySlow(proj.slow * 0.5, (proj.slowDuration or 1.5) * 0.5)

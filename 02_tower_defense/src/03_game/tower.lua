@@ -1,6 +1,8 @@
 -- ============================================================================
 -- tower.lua — 타워 객체 (Gun / Slow / Rocket / Anti-Air)
 -- ============================================================================
+local MathUtils = require("02_utils.mathUtils")
+
 local Tower = {}
 Tower.__index = Tower
 
@@ -139,9 +141,8 @@ function Tower:_canTarget(enemy)
 end
 
 function Tower:_inRange(enemy)
-    local dx = enemy.x - self.x
-    local dy = enemy.y - self.y
-    return (dx * dx + dy * dy) <= (self.range * self.range)
+    return MathUtils.distanceSquared(self.x, self.y, enemy.x, enemy.y)
+        <= self.range * self.range
 end
 
 function Tower:_findTarget(enemies)

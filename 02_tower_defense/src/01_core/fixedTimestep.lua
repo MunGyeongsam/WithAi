@@ -1,6 +1,8 @@
 -- ============================================================================
 -- fixedTimestep.lua — 고정 타임스텝 업데이트 관리
 -- ============================================================================
+local MathUtils = require("02_utils.mathUtils")
+
 local FixedTimestep = {}
 FixedTimestep.__index = FixedTimestep
 
@@ -39,7 +41,7 @@ function FixedTimestep:getAlpha()
 end
 
 function FixedTimestep:getRenderAlpha()
-    return math.min(math.max(self:getAlpha(), 0), 1)
+    return MathUtils.clamp(self:getAlpha(), 0, 1)
 end
 
 return FixedTimestep

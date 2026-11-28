@@ -5,6 +5,7 @@ local isWindows = package.config:sub(1, 1) == "\\"
 local interpreter = os.getenv("TD_LUA_EXECUTABLE") or arg[-1] or "lua"
 
 local harnesses = {
+    "core/math_utils_harness.lua",
     "core/fixed_timestep_harness.lua",
     "core/scene_stack_harness.lua",
     "core/virtual_resolution_harness.lua",
