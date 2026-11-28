@@ -30,6 +30,10 @@ local function fingerprint(scene)
     return table.concat(values, "|")
 end
 
+local function eventType(result)
+    return result.events[1] and result.events[1].type
+end
+
 local function test_wall_command_commits_once_before_simulation()
     local scene = GameplayScene.new(540, 960, 1)
     tapScene(scene, 270, 390)
@@ -85,7 +89,92 @@ local function test_rerouted_enemy_moves_after_wall_commit()
     return true
 end
 
+local function test_tower_command_commits_once_and_tracks_created_entity()
+    local scene = GameplayScene.new(540, 960, 1)
+    scene:selectTowerType("slow")
+    tapScene(scene, 30, 90)
+
+    assert(scene.commandProcessor:pendingCount() == 1)
+    assert(scene.map:getCellType(1, 2) == scene.map.CELL_EMPTY)
+    assert(#scene.towers == 0)
+
+    scene:update(1 / 60)
+
+    assert(scene.commandProcessor:pendingCount() == 0)
+    assert(scene.map:getCellType(1, 2) == scene.map.CELL_TOWER)
+    assert(#scene.towers == 1)
+    assert(scene.towers[1].type == "slow")
+    assert(scene.towers[1].id == 1)
+    assert(scene.economy:getGold() == 100)
+    assert(scene.gameState.revision == 1)
+    assert(eventType(scene.commandResults[1]) == "TOWER_PLACED")
+    assert(scene.commandResults[1].events[1].tower == scene.towers[1])
+
+    scene:update(1 / 60)
+
+    assert(#scene.towers == 1)
+    assert(scene.gameState.revision == 1)
+    print("[PASS] test_tower_command_commits_once_and_tracks_created_entity")
+end
+
+local function test_same_tap_snapshot_enqueues_only_one_command()
+    local scene = GameplayScene.new(540, 960, 1)
+    local snapshot = {
+        tapped = true,
+        tapX = 30,
+        tapY = 90,
+    }
+    scene:selectTowerType("gun")
+
+    scene:setInputSnapshot(snapshot)
+    scene:setInputSnapshot(snapshot)
+
+    assert(scene.commandProcessor:pendingCount() == 1)
+    scene:update(1 / 60)
+    assert(#scene.towers == 1)
+    assert(scene.gameState.revision == 1)
+    print("[PASS] test_same_tap_snapshot_enqueues_only_one_command")
+end
+
+local function test_tower_reroute_and_attack_precede_enemy_movement()
+    local scene = GameplayScene.new(540, 960, 1)
+    local _, entryY = scene.map:cellToPixel(5, 1)
+    local path = scene.map:getPathPixels()
+    local enemy = Enemy.new("normal", path, path[1], path[#path])
+    scene.enemies[#scene.enemies + 1] = enemy
+    scene:selectTowerType("gun")
+
+    tapScene(scene, 210, 90)
+    scene:update(1 / 60)
+
+    assert(scene.map:getCellType(4, 2) == scene.map.CELL_TOWER)
+    assert(enemy.hp == 32)
+    assert(enemy.waypoints)
+    assert(enemy.y >= entryY)
+    assert(eventType(scene.commandResults[1]) == "TOWER_PLACED")
+    print("[PASS] test_tower_reroute_and_attack_precede_enemy_movement")
+end
+
+local function test_rejected_tower_command_preserves_scene_state()
+    local scene = GameplayScene.new(540, 960, 1)
+    assert(scene.economy:spend(121))
+    scene:selectTowerType("gun")
+    local before = fingerprint(scene)
+
+    tapScene(scene, 30, 90)
+    scene:update(1 / 60)
+
+    assert(scene.commandResults[1].accepted == false)
+    assert(scene.commandResults[1].code == "INSUFFICIENT_GOLD")
+    assert(fingerprint(scene) == before)
+    print("[PASS] test_rejected_tower_command_preserves_scene_state")
+end
+
 test_wall_command_commits_once_before_simulation()
 test_rejected_wall_command_preserves_scene_state()
 test_rerouted_enemy_moves_after_wall_commit()
+test_tower_command_commits_once_and_tracks_created_entity()
+test_same_tap_snapshot_enqueues_only_one_command()
+test_tower_reroute_and_attack_precede_enemy_movement()
+test_rejected_tower_command_preserves_scene_state()
 print("\n=== All gameplay_command_harness tests passed ===")

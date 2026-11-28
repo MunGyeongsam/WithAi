@@ -135,6 +135,11 @@ local function test_tap_outside_hud_places_selected_tower()
 
     tap(scene, 30, 90)
 
+    assert(scene.commandProcessor:pendingCount() == 1)
+    assert(scene.map:getCellType(1, 2) == scene.map.CELL_EMPTY)
+    assert(#scene.towers == 0)
+    scene:update(1 / 60)
+
     assert(scene.map:getCellType(1, 2) == scene.map.CELL_TOWER)
     assert(#scene.towers == 1)
     assert(scene.economy:getGold() == 120)
@@ -165,6 +170,12 @@ local function test_unaffordable_tower_keeps_state_fingerprint_unchanged()
     tap(scene, 30, 90)
 
     assert(stateFingerprint(scene) == before)
+    assert(scene.commandProcessor:pendingCount() == 1)
+    scene:update(1 / 60)
+
+    assert(stateFingerprint(scene) == before)
+    assert(scene.commandResults[1].accepted == false)
+    assert(scene.commandResults[1].code == "INSUFFICIENT_GOLD")
     print("[PASS] test_unaffordable_tower_keeps_state_fingerprint_unchanged")
     return true
 end

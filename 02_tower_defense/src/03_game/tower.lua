@@ -233,6 +233,10 @@ end
 -- 상수/접근
 Tower.DEFS = TOWER_DEFS
 
+function Tower.isValidType(towerType)
+    return TOWER_DEFS[towerType] ~= nil
+end
+
 function Tower.getCost(towerType)
     local def = TOWER_DEFS[towerType]
     return def and def.cost or 0

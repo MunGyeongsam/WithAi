@@ -2,7 +2,6 @@
 -- gameplayScene.lua — 메인 게임플레이 (미로 빌딩 TD)
 -- ============================================================================
 local GameMap = require("03_game.gameMap")
-local Tower = require("03_game.tower")
 local WaveManager = require("03_game.waveManager")
 local Economy = require("03_game.economy")
 local Levels = require("03_game.levels")
@@ -11,6 +10,8 @@ local GameState = require("03_game.simulation.gameState")
 local CommandProcessor = require("03_game.simulation.commandProcessor")
 local PlaceWallTransaction =
     require("03_game.simulation.placeWallTransaction")
+local PlaceTowerTransaction =
+    require("03_game.simulation.placeTowerTransaction")
 
 local GameplayScene = {}
 GameplayScene.__index = GameplayScene
@@ -52,9 +53,11 @@ function GameplayScene.new(baseWidth, baseHeight, levelIndex)
     })
     self.commandProcessor = CommandProcessor.new(self.gameState, {
         PLACE_WALL = PlaceWallTransaction.handle,
+        PLACE_TOWER = PlaceTowerTransaction.handle,
     })
     self.commandResults = {}
     self.nextCommandId = 1
+    self._consumedTapSnapshot = nil
 
     -- 배치 상태
     self.placeMode = PLACE_WALL         -- "wall" or "tower"
@@ -83,7 +86,8 @@ function GameplayScene:_applyCommandResults(results)
     for _, result in ipairs(results) do
         if result.accepted then
             for _, event in ipairs(result.events) do
-                if event.type == "WALL_PLACED" then
+                if event.type == "WALL_PLACED"
+                    or event.type == "TOWER_PLACED" then
                     pathPixels = pathPixels or self.map:getPathPixels()
                     for index, targetIndex in ipairs(event.reroutes) do
                         local enemy = self.enemies[index]
@@ -186,14 +190,20 @@ function GameplayScene:update(dt)
 end
 
 function GameplayScene:setInputSnapshot(snapshot)
+    if not snapshot.tapped then
+        self._consumedTapSnapshot = nil
+        return
+    end
+    if self._consumedTapSnapshot == snapshot then
+        return
+    end
+    self._consumedTapSnapshot = snapshot
+
     if self.state == STATE_GAMEOVER or self.state == STATE_VICTORY then
-        if snapshot.tapped then
-            self:_returnToTitle()
-        end
+        self:_returnToTitle()
         return
     end
 
-    if not snapshot.tapped then return end
     local tapX, tapY = snapshot.tapX, snapshot.tapY
 
     -- HUD 처리 우선
@@ -213,15 +223,18 @@ function GameplayScene:setInputSnapshot(snapshot)
         })
         self.nextCommandId = self.nextCommandId + 1
     elseif self.placeMode == PLACE_TOWER then
-        local cost = Tower.getCost(self.selectedTowerType)
-        if self.economy:canAfford(cost) then
-            if self.map:placeTower(col, row, self.enemies) then
-                self.economy:spend(cost)
-                local px, py = self.map:cellToPixel(col, row)
-                local tower = Tower.new(self.selectedTowerType, px, py)
-                self.towers[#self.towers + 1] = tower
-            end
-        end
+        self:_syncGameStateReferences()
+        self.commandProcessor:enqueue({
+            id = self.nextCommandId,
+            type = "PLACE_TOWER",
+            tick = self.gameState.tick,
+            payload = {
+                towerType = self.selectedTowerType,
+                col = col,
+                row = row,
+            },
+        })
+        self.nextCommandId = self.nextCommandId + 1
     end
 end
 
