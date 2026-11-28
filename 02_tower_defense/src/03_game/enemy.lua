@@ -124,8 +124,9 @@ function Enemy:updatePath(newWaypoints, targetIndex)
         / math.max(1, #newWaypoints - 1)
 end
 
-function Enemy:applyJoinPlan(newWaypoints, plan)
-    if self.flying or self.dead or self.reachedEnd then
+function Enemy:canApplyJoinPlan(newWaypoints, plan)
+    if self._pendingPath ~= nil
+        or self.flying or self.dead or self.reachedEnd then
         return false
     end
     if not newWaypoints or #newWaypoints == 0
@@ -149,6 +150,14 @@ function Enemy:applyJoinPlan(newWaypoints, plan)
         or plan.progress < self.progress
         or plan.progress ~= plan.progress
         or plan.progress >= math.huge then
+        return false
+    end
+
+    return true
+end
+
+function Enemy:applyJoinPlan(newWaypoints, plan)
+    if not self:canApplyJoinPlan(newWaypoints, plan) then
         return false
     end
 

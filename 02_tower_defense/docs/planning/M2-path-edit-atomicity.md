@@ -1,6 +1,6 @@
 # 마일스톤 M2 - 경로 편집 원자성
 
-> 상태: 계획됨
+> 상태: 완료
 > 목표 기간: 착수 문서 확정 후 구현 세션 단위 진행
 > 관련 GDD: [001 tower defense GDD](../design/001_2026-11-28_tower-defense-gdd.md)
 > 관련 M0 로드맵: [M0 implementation roadmap](M0-implementation-roadmap.md)
@@ -52,6 +52,10 @@ M3의 `SELL_TOWER`로 연결하며, M2는 맵 점유·객체 제거·합류 검�
 변경되지 않는 기하·경로·합류 원자성만 검증하며, M3이 확정하기 전 제거 성공에
 골드 지급을 도입하지 않는다.
 
+M2의 원자성 종료 기준은 preview 거절 뒤 실제 상태 전체가 불변한 것을 뜻한다.
+commit 도중 예외가 발생한 뒤 상태를 rollback하는 설계는 포함하지 않으며,
+preview 검증을 통과한 join은 commit 전에 모두 적용 가능성을 검사한다.
+
 ## 산출물
 
 | 산출물 | 소유 모듈/문서 | 완료 기준 |
@@ -61,7 +65,7 @@ M3의 `SELL_TOWER`로 연결하며, M2는 맵 점유·객체 제거·합류 검�
 | 경로 편집 Transaction | place/remove wall, place tower transactions | preview는 상태 불변이고, 하나라도 실패하면 commit하지 않는다. |
 | 적 합류 planner | path/rejoin domain 경계 | 모든 지상 적의 계획이 성공해야만 하나의 편집으로 확정된다. |
 | 통합 harness | `tests/`의 M2 transaction harness | `RT-01`~`RT-08`과 fingerprint 불변을 headless로 검증한다. |
-| 인계 기록 | worklog와 상태 문서 | 변경 파일, 14/79 회귀 결과, 신규 테스트 수와 이월 항목이 기록된다. |
+| 인계 기록 | worklog와 상태 문서 | 변경 파일, 22 harness 전체 회귀 결과, 신규 테스트 수와 이월 항목이 기록된다. |
 
 ## 최소 계약
 
@@ -214,21 +218,21 @@ M2 Transaction은 이 메서드를 직접 호출하지 않는다. 기존 메서�
 
 ## 종료 기준
 
-- [ ] M1의 14 harness·79 사례가 변경 후에도 모두 통과한다.
-- [ ] `GameState`, Command 큐, `CommandResult`가 단일 소유·입력 순서를 보장한다.
-- [ ] 벽·타워 배치와 벽 제거 모두 preview에서 충분한 검증을 수행한다.
-- [ ] 모든 지상 적의 합류가 성공한 경우에만 commit한다.
-- [ ] accepted commit마다 revision은 정확히 한 번 증가한다.
-- [ ] 거절은 맵·경로·골드·타워·적 상태 fingerprint를 바꾸지 않는다.
-- [ ] 공중 적의 경로와 좌표가 지상 편집에 의해 변하지 않는다.
-- [ ] 적·타워 ID, Command ID, queue 결과가 배열 인덱스와 결합되지 않는다.
-- [ ] 동일 입력 실패가 deterministic한 첫 거절 코드와 빈 state diff를 반환한다.
-- [ ] 현재 이동 구간과 새 경로 합류가 좌표 변경 없이 계획·적용된다.
-- [ ] `RT-01`~`RT-08`이 Lua/LuaJIT harness에서 관찰된다.
-- [ ] ADR에 없는 `REMOVE_TOWER` Command를 추가하지 않는다.
-- [ ] 밸런스·HUD·웨이브 데이터·victory 문제가 변경되지 않는다.
-- [ ] `git diff --check`와 신규 하네스가 통과한다.
-- [ ] M3로 판매 환급과 업그레이드 경제 계약을 이관한다.
+- [x] M1의 기존 harness가 변경 후에도 모두 통과한다.
+- [x] `GameState`, Command 큐, `CommandResult`가 단일 소유·입력 순서를 보장한다.
+- [x] 벽·타워 배치와 벽 제거 모두 preview에서 충분한 검증을 수행한다.
+- [x] 모든 지상 적의 합류가 성공한 경우에만 commit한다.
+- [x] accepted commit마다 revision은 정확히 한 번 증가한다.
+- [x] 거절은 맵·경로·골드·타워·적 상태 fingerprint를 바꾸지 않는다.
+- [x] 공중 적의 경로와 좌표가 지상 편집에 의해 변하지 않는다.
+- [x] 적·타워 ID, Command ID, queue 결과가 배열 인덱스와 결합되지 않는다.
+- [x] 동일 입력 실패가 deterministic한 첫 거절 코드와 빈 state diff를 반환한다.
+- [x] 현재 이동 구간과 새 경로 합류가 좌표 변경 없이 계획·적용된다.
+- [x] `RT-01`~`RT-08`이 Lua/LuaJIT harness에서 관찰된다.
+- [x] ADR에 없는 `REMOVE_TOWER` Command를 추가하지 않는다.
+- [x] 밸런스·HUD·웨이브 데이터·victory 문제가 변경되지 않는다.
+- [x] `git diff --check`와 신규 하네스가 통과한다.
+- [x] M3로 판매 환급과 업그레이드 경제 계약을 이관한다.
 
 ## 위험과 대응
 
@@ -245,7 +249,9 @@ M2 Transaction은 이 메서드를 직접 호출하지 않는다. 기존 메서�
 
 ## 마감 기록
 
-- 완료일: 미정
-- 실제 결과: 미정
-- 이월 항목: 판매·업그레이드 경제, Wave 10 victory, 입력 preview UX
-- 관련 worklog: 미정
+- 완료일: 2026-11-28
+- 실제 결과: `TD-M2-005` 통합 harness가 RT-01~RT-08과 fingerprint, ID, FIFO,
+  pending join 재편집 거절을 검증했고 Lua 5.1/LuaJIT 각각 22개 harness가 통과했다.
+- 이월 항목: 판매·업그레이드 경제, Wave 10 victory, 입력 preview·거절 UX
+- 비보장 항목: preview 성공 뒤 commit 도중 예외가 발생했을 때의 rollback
+- 관련 worklog: [022_2026-11-28_session.md](../../worklogs/022_2026-11-28_session.md)

@@ -148,6 +148,7 @@ local function snapshotEnemies(enemies)
             pendingPath = enemy._pendingPath,
             pendingJoinIndex = enemy._pendingJoinIndex,
             pendingProgress = enemy._pendingProgress,
+            canApplyJoinPlan = enemy.canApplyJoinPlan,
             applyJoinPlan = enemy.applyJoinPlan,
             flying = enemy.flying,
             dead = enemy.dead,
@@ -173,6 +174,7 @@ local function sameEnemies(enemies, snapshot)
             or enemy._pendingPath ~= expected.pendingPath
             or enemy._pendingJoinIndex ~= expected.pendingJoinIndex
             or enemy._pendingProgress ~= expected.pendingProgress
+            or enemy.canApplyJoinPlan ~= expected.canApplyJoinPlan
             or enemy.applyJoinPlan ~= expected.applyJoinPlan
             or enemy.flying ~= expected.flying
             or enemy.dead ~= expected.dead
@@ -385,17 +387,26 @@ function RemoveWallTransaction.commit(state, preview)
         local x, y = state.map:cellToPixel(node.col, node.row)
         pathPixels[index] = {x = x, y = y}
     end
+    local joins = {}
     for _, joinPlan in ipairs(plan.joinPlans) do
         local found = false
         for _, enemy in ipairs(state.enemies) do
             if enemy.id == joinPlan.enemyId then
-                assert(enemy:applyJoinPlan(pathPixels, joinPlan),
-                    "validated enemy join plan must apply")
+                assert(enemy:canApplyJoinPlan(pathPixels, joinPlan),
+                    "validated enemy join plan must remain applicable")
+                joins[#joins + 1] = {
+                    enemy = enemy,
+                    plan = joinPlan,
+                }
                 found = true
                 break
             end
         end
         assert(found, "validated enemy join target must exist")
+    end
+    for _, join in ipairs(joins) do
+        assert(join.enemy:applyJoinPlan(pathPixels, join.plan),
+            "validated enemy join plan must apply")
     end
 
     state.map.grid = plan.grid

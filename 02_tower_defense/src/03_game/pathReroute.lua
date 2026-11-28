@@ -118,6 +118,7 @@ end
 local function validateActiveEnemy(enemy)
     return enemy._pendingPath == nil
         and isPositiveInteger(enemy.id)
+        and type(enemy.canApplyJoinPlan) == "function"
         and type(enemy.applyJoinPlan) == "function"
         and type(enemy.waypoints) == "table"
         and isPositiveInteger(enemy.waypointIndex)
