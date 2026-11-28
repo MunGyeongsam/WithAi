@@ -83,6 +83,45 @@ local function sameNumberArray(left, right)
     return true
 end
 
+local function copyJoinPlans(plans)
+    local copied = {}
+    for index, plan in ipairs(plans) do
+        copied[index] = {
+            enemyId = plan.enemyId,
+            currentTarget = {
+                x = plan.currentTarget.x,
+                y = plan.currentTarget.y,
+            },
+            currentWaypointIndex = plan.currentWaypointIndex,
+            joinIndex = plan.joinIndex,
+            progress = plan.progress,
+        }
+    end
+    return copied
+end
+
+local function sameJoinPlans(left, right)
+    if type(left) ~= "table" or type(right) ~= "table"
+        or #left ~= #right then
+        return false
+    end
+    for index, plan in ipairs(left) do
+        local other = right[index]
+        if type(plan) ~= "table" or type(other) ~= "table"
+            or plan.enemyId ~= other.enemyId
+            or type(plan.currentTarget) ~= "table"
+            or type(other.currentTarget) ~= "table"
+            or plan.currentTarget.x ~= other.currentTarget.x
+            or plan.currentTarget.y ~= other.currentTarget.y
+            or plan.currentWaypointIndex ~= other.currentWaypointIndex
+            or plan.joinIndex ~= other.joinIndex
+            or plan.progress ~= other.progress then
+            return false
+        end
+    end
+    return true
+end
+
 local function snapshotEnemies(enemies)
     local snapshot = {}
     for index, enemy in ipairs(enemies) do
@@ -91,6 +130,13 @@ local function snapshotEnemies(enemies)
             x = enemy.x,
             y = enemy.y,
             progress = enemy.progress,
+            id = enemy.id,
+            waypointIndex = enemy.waypointIndex,
+            waypoints = enemy.waypoints,
+            pendingPath = enemy._pendingPath,
+            pendingJoinIndex = enemy._pendingJoinIndex,
+            pendingProgress = enemy._pendingProgress,
+            applyJoinPlan = enemy.applyJoinPlan,
             flying = enemy.flying,
             dead = enemy.dead,
             reachedEnd = enemy.reachedEnd,
@@ -110,6 +156,13 @@ local function sameEnemies(left, right)
             or enemy.x ~= snapshot.x
             or enemy.y ~= snapshot.y
             or enemy.progress ~= snapshot.progress
+            or enemy.id ~= snapshot.id
+            or enemy.waypointIndex ~= snapshot.waypointIndex
+            or enemy.waypoints ~= snapshot.waypoints
+            or enemy._pendingPath ~= snapshot.pendingPath
+            or enemy._pendingJoinIndex ~= snapshot.pendingJoinIndex
+            or enemy._pendingProgress ~= snapshot.pendingProgress
+            or enemy.applyJoinPlan ~= snapshot.applyJoinPlan
             or enemy.flying ~= snapshot.flying
             or enemy.dead ~= snapshot.dead
             or enemy.reachedEnd ~= snapshot.reachedEnd then
@@ -237,6 +290,7 @@ local function matchesPublicPreview(preview, expected)
         and preview.cost == expected.cost
         and preview.entityId == expected.entityId
         and sameNumberArray(preview.reroutes, expected.reroutes)
+        and sameJoinPlans(preview.joinPlans, expected.joinPlans)
         and sameGrid(preview.grid, expected.grid, expected.rows, expected.cols)
         and samePath(preview.path, expected.path)
 end
@@ -307,12 +361,21 @@ function PlaceTowerTransaction.preview(state, command)
         return rejected("PATH_BLOCKED")
     end
 
-    local reroutes = PathReroute.plan(
+    local joinPlans, rerouteCode = PathReroute.planDetailed(
         candidateGrid, map.rows, map.cols, map.cellSize,
         candidatePath, state.enemies, GameMap.isWalkableCell
     )
-    if not reroutes then
-        return rejected("NO_SAFE_JOIN")
+    if not joinPlans then
+        return rejected(rerouteCode or "NO_SAFE_JOIN")
+    end
+
+    local reroutes = {}
+    local joinById = {}
+    for _, plan in ipairs(joinPlans) do
+        joinById[plan.enemyId] = plan.joinIndex
+    end
+    for index, enemy in ipairs(state.enemies) do
+        reroutes[index] = joinById[enemy.id] or 0
     end
 
     local x, y = map:cellToPixel(col, row)
@@ -333,6 +396,7 @@ function PlaceTowerTransaction.preview(state, command)
         grid = copyGrid(candidateGrid, map.rows, map.cols),
         path = copyPath(candidatePath),
         reroutes = copyArrayReferences(reroutes),
+        joinPlans = copyJoinPlans(joinPlans),
     }
     previewPlans[result] = {
         state = state,
@@ -348,6 +412,7 @@ function PlaceTowerTransaction.preview(state, command)
             cost = result.cost,
             entityId = result.entityId,
             reroutes = copyArrayReferences(result.reroutes),
+            joinPlans = copyJoinPlans(result.joinPlans),
             rows = map.rows,
             cols = map.cols,
             grid = copyGrid(result.grid, map.rows, map.cols),
@@ -365,6 +430,7 @@ function PlaceTowerTransaction.preview(state, command)
         row = row,
         cost = cost,
         reroutes = copyArrayReferences(reroutes),
+        joinPlans = copyJoinPlans(joinPlans),
     }
     return result
 end
@@ -401,6 +467,24 @@ function PlaceTowerTransaction.commit(state, preview)
             and revision > state.revision,
         "revision increment is not representable")
 
+    local pathPixels = {}
+    for index, node in ipairs(plan.path) do
+        local x, y = state.map:cellToPixel(node.col, node.row)
+        pathPixels[index] = {x = x, y = y}
+    end
+    for _, joinPlan in ipairs(plan.joinPlans) do
+        local found = false
+        for _, enemy in ipairs(state.enemies) do
+            if enemy.id == joinPlan.enemyId then
+                assert(enemy:applyJoinPlan(pathPixels, joinPlan),
+                    "validated enemy join plan must apply")
+                found = true
+                break
+            end
+        end
+        assert(found, "validated enemy join target must exist")
+    end
+
     state.map.grid = plan.grid
     state.map.currentPath = plan.path
     state.economy.gold = gold
@@ -435,6 +519,7 @@ function PlaceTowerTransaction.handle(state, command)
             row = plan.row,
             cost = plan.cost,
             reroutes = copyArrayReferences(plan.reroutes),
+            joinPlans = copyJoinPlans(plan.joinPlans),
         },
     })
 end

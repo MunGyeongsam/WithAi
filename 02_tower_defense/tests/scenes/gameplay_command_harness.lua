@@ -75,6 +75,8 @@ local function test_rerouted_enemy_moves_after_wall_commit()
     local x, y = scene.map:cellToPixel(5, 1)
     local path = scene.map:getPathPixels()
     local enemy = Enemy.new("normal", path, path[1], path[#path])
+    enemy.id = 1
+    scene.gameState.nextEntityId = 2
     assert(enemy.x == x and enemy.y == y)
     scene.enemies[#scene.enemies + 1] = enemy
 
@@ -82,8 +84,8 @@ local function test_rerouted_enemy_moves_after_wall_commit()
     scene:update(1 / 60)
 
     assert(scene.map:getCellType(5, 4) == scene.map.CELL_WALL)
-    assert(enemy.waypoints == scene.map:getPathPixels()
-        or #enemy.waypoints == #scene.map:getPathPixels())
+    assert(enemy._pendingPath ~= nil)
+    assert(enemy.x == x)
     assert(enemy.y > y)
     print("[PASS] test_rerouted_enemy_moves_after_wall_commit")
     return true
@@ -141,6 +143,8 @@ local function test_tower_reroute_and_attack_precede_enemy_movement()
     local _, entryY = scene.map:cellToPixel(5, 1)
     local path = scene.map:getPathPixels()
     local enemy = Enemy.new("normal", path, path[1], path[#path])
+    enemy.id = 1
+    scene.gameState.nextEntityId = 2
     scene.enemies[#scene.enemies + 1] = enemy
     scene:selectTowerType("gun")
 
@@ -170,6 +174,17 @@ local function test_rejected_tower_command_preserves_scene_state()
     print("[PASS] test_rejected_tower_command_preserves_scene_state")
 end
 
+local function test_wave_spawned_enemy_receives_stable_id()
+    local scene = GameplayScene.new(540, 960, 1)
+    scene:startWave()
+    scene:update(1 / 60)
+
+    assert(#scene.enemies == 1)
+    assert(scene.enemies[1].id == 1)
+    assert(scene.gameState.nextEntityId == 2)
+    print("[PASS] test_wave_spawned_enemy_receives_stable_id")
+end
+
 test_wall_command_commits_once_before_simulation()
 test_rejected_wall_command_preserves_scene_state()
 test_rerouted_enemy_moves_after_wall_commit()
@@ -177,4 +192,5 @@ test_tower_command_commits_once_and_tracks_created_entity()
 test_same_tap_snapshot_enqueues_only_one_command()
 test_tower_reroute_and_attack_precede_enemy_movement()
 test_rejected_tower_command_preserves_scene_state()
+test_wave_spawned_enemy_receives_stable_id()
 print("\n=== All gameplay_command_harness tests passed ===")

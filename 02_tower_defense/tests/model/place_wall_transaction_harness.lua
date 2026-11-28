@@ -3,6 +3,7 @@ package.path = scriptDirectory .. "../../src/?.lua;" .. package.path
 
 local CommandProcessor = require("03_game.simulation.commandProcessor")
 local Economy = require("03_game.economy")
+local Enemy = require("03_game.enemy")
 local GameMap = require("03_game.gameMap")
 local GameState = require("03_game.simulation.gameState")
 local PlaceWallTransaction = require("03_game.simulation.placeWallTransaction")
@@ -104,6 +105,15 @@ local function command(id, col, row, tick)
         tick = tick or 0,
         payload = {col = col, row = row},
     }
+end
+
+local function addGroundEnemy(state, id)
+    local path = state.map:getPathPixels()
+    local enemy = Enemy.new("normal", path, path[1], path[#path])
+    enemy.id = id
+    state.enemies[#state.enemies + 1] = enemy
+    state.nextEntityId = id + 1
+    return enemy
 end
 
 local function assertRejected(code, state, queuedCommand)
@@ -331,16 +341,9 @@ local function test_mutated_public_preview_cannot_commit()
 end
 
 local function test_mutated_reroute_preview_cannot_commit()
-    local enemy = {
-        id = 1,
-        x = 150,
-        y = 30,
-        flying = false,
-        progress = 0,
-        dead = false,
-    }
-    local state = newState({enemies = {enemy}})
-    local preview = PlaceWallTransaction.preview(state, command(28, 3, 2))
+    local state = newState()
+    addGroundEnemy(state, 1)
+    local preview = PlaceWallTransaction.preview(state, command(28, 3, 3))
     preview.reroutes[1] = preview.reroutes[1] + 1
     local before = fingerprint(state)
 
@@ -356,16 +359,9 @@ local function test_mutated_reroute_preview_cannot_commit()
 end
 
 local function test_enemy_movement_invalidates_reroute_preview()
-    local enemy = {
-        id = 1,
-        x = 150,
-        y = 30,
-        flying = false,
-        progress = 0,
-        dead = false,
-    }
-    local state = newState({enemies = {enemy}})
-    local preview = PlaceWallTransaction.preview(state, command(29, 3, 2))
+    local state = newState()
+    local enemy = addGroundEnemy(state, 1)
+    local preview = PlaceWallTransaction.preview(state, command(29, 3, 3))
     enemy.x = enemy.x + 1
     local before = fingerprint(state)
 
@@ -442,21 +438,29 @@ local function test_unsafe_enemy_join_rejects_transaction()
 end
 
 local function test_safe_enemy_join_allows_transaction()
-    local enemy = {
-        id = 1,
-        x = 150,
-        y = 30,
-        flying = false,
-        progress = 0,
-        dead = false,
-    }
-    local state = newState({enemies = {enemy}})
-    local preview = PlaceWallTransaction.preview(state, command(27, 3, 2))
+    local state = newState()
+    addGroundEnemy(state, 1)
+    local preview = PlaceWallTransaction.preview(state, command(27, 3, 3))
 
     assert(preview.accepted == true)
     assert(preview.code == "READY")
     print("[PASS] test_safe_enemy_join_allows_transaction")
     return true
+end
+
+local function test_current_segment_occupancy_rejects_transaction()
+    local state = newState()
+    local enemy = addGroundEnemy(state, 1)
+    local target = enemy.waypoints[enemy.waypointIndex + 1]
+    assert(target.x == 150 and target.y == 90)
+    local before = fingerprint(state)
+
+    local preview = PlaceWallTransaction.preview(state, command(30, 3, 2))
+
+    assert(preview.accepted == false)
+    assert(preview.code == "ENEMY_OCCUPIES_CELL")
+    assert(fingerprint(state) == before)
+    print("[PASS] test_current_segment_occupancy_rejects_transaction")
 end
 
 local function test_processor_commits_before_subsequent_simulation()
@@ -499,5 +503,6 @@ test_insufficient_gold_precedes_path()
 test_blocked_path_preserves_every_state_field()
 test_unsafe_enemy_join_rejects_transaction()
 test_safe_enemy_join_allows_transaction()
+test_current_segment_occupancy_rejects_transaction()
 test_processor_commits_before_subsequent_simulation()
 print("\n=== All place_wall_transaction_harness tests passed ===")

@@ -124,6 +124,70 @@ function Enemy:updatePath(newWaypoints, targetIndex)
         / math.max(1, #newWaypoints - 1)
 end
 
+function Enemy:applyJoinPlan(newWaypoints, plan)
+    if self.flying or self.dead or self.reachedEnd then
+        return false
+    end
+    if not newWaypoints or #newWaypoints == 0
+        or type(plan) ~= "table"
+        or plan.enemyId ~= self.id
+        or plan.currentWaypointIndex ~= self.waypointIndex
+        or type(plan.currentTarget) ~= "table" then
+        return false
+    end
+
+    local currentTarget = self.waypoints[self.waypointIndex + 1]
+    if not currentTarget
+        or currentTarget.x ~= plan.currentTarget.x
+        or currentTarget.y ~= plan.currentTarget.y then
+        return false
+    end
+    if type(plan.joinIndex) ~= "number"
+        or plan.joinIndex < 1 or plan.joinIndex > #newWaypoints
+        or plan.joinIndex ~= math.floor(plan.joinIndex)
+        or type(plan.progress) ~= "number"
+        or plan.progress < self.progress
+        or plan.progress ~= plan.progress
+        or plan.progress >= math.huge then
+        return false
+    end
+
+    self._pendingPath = newWaypoints
+    self._pendingJoinIndex = plan.joinIndex
+    self._pendingProgress = plan.progress
+    return true
+end
+
+function Enemy:_activateJoinPlan()
+    local newWaypoints = self._pendingPath
+    local joinIndex = self._pendingJoinIndex
+    local progress = self._pendingProgress
+    if not newWaypoints or not joinIndex then
+        return false
+    end
+
+    local source = self.waypoints[self.waypointIndex]
+    if not source then
+        source = {x = self.x, y = self.y}
+    end
+
+    local joinedPath = {{x = source.x, y = source.y}}
+    for index = joinIndex, #newWaypoints do
+        joinedPath[#joinedPath + 1] = newWaypoints[index]
+    end
+    if #joinedPath == 1 then
+        return false
+    end
+
+    self.waypoints = joinedPath
+    self.waypointIndex = 1
+    self.progress = math.max(self.progress, progress)
+    self._pendingPath = nil
+    self._pendingJoinIndex = nil
+    self._pendingProgress = nil
+    return true
+end
+
 function Enemy:update(dt)
     if self.dead or self.reachedEnd then return end
 
@@ -152,6 +216,10 @@ function Enemy:update(dt)
         self.x = target.x
         self.y = target.y
         self.waypointIndex = self.waypointIndex + 1
+        if self._pendingPath then
+            self:_activateJoinPlan()
+            return
+        end
         if self.waypointIndex >= #self.waypoints then
             self.reachedEnd = true
         end
@@ -161,8 +229,9 @@ function Enemy:update(dt)
     end
 
     -- 진행도
-    self.progress = math.max(0, self.waypointIndex - 1)
+    local pathProgress = math.max(0, self.waypointIndex - 1)
         / math.max(1, #self.waypoints - 1)
+    self.progress = math.max(self.progress, pathProgress)
 end
 
 function Enemy:applySlow(amount, duration)

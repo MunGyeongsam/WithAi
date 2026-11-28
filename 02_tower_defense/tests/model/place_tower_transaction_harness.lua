@@ -3,6 +3,7 @@ package.path = scriptDirectory .. "../../src/?.lua;" .. package.path
 
 local CommandProcessor = require("03_game.simulation.commandProcessor")
 local Economy = require("03_game.economy")
+local Enemy = require("03_game.enemy")
 local GameMap = require("03_game.gameMap")
 local GameState = require("03_game.simulation.gameState")
 local PlaceTowerTransaction =
@@ -300,24 +301,19 @@ local function test_changed_inputs_and_public_preview_are_rejected()
 end
 
 local function test_safe_enemy_join_is_planned_without_mutating_enemy()
-    local enemy = {
-        id = 1,
-        x = 150,
-        y = 30,
-        progress = 0,
-        flying = false,
-        dead = false,
-        reachedEnd = false,
-    }
-    local state = newState({enemies = {enemy}})
+    local state = newState({nextEntityId = 2})
+    local path = state.map:getPathPixels()
+    local enemy = Enemy.new("normal", path, path[1], path[#path])
+    enemy.id = 1
+    state.enemies[#state.enemies + 1] = enemy
     local preview = PlaceTowerTransaction.preview(
-        state, command(70, "gun", 3, 2)
+        state, command(70, "gun", 3, 3)
     )
 
     assert(preview.accepted == true)
     assert(#preview.reroutes == 1)
     assert(preview.reroutes[1] > 0)
-    assert(state.map.grid[2][3] == GameMap.CELL_EMPTY)
+    assert(state.map.grid[3][3] == GameMap.CELL_EMPTY)
     assert(enemy.progress == 0 and enemy.x == 150 and enemy.y == 30)
     print("[PASS] test_safe_enemy_join_is_planned_without_mutating_enemy")
 end

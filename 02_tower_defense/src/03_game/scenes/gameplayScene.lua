@@ -10,6 +10,8 @@ local GameState = require("03_game.simulation.gameState")
 local CommandProcessor = require("03_game.simulation.commandProcessor")
 local PlaceWallTransaction =
     require("03_game.simulation.placeWallTransaction")
+local RemoveWallTransaction =
+    require("03_game.simulation.removeWallTransaction")
 local PlaceTowerTransaction =
     require("03_game.simulation.placeTowerTransaction")
 local StartWaveTransaction =
@@ -76,6 +78,7 @@ function GameplayScene.new(baseWidth, baseHeight, levelIndex)
     })
     self.commandProcessor = CommandProcessor.new(self.gameState, {
         PLACE_WALL = PlaceWallTransaction.handle,
+        REMOVE_WALL = RemoveWallTransaction.handle,
         PLACE_TOWER = PlaceTowerTransaction.handle,
         START_WAVE = StartWaveTransaction.handle,
     })
@@ -97,24 +100,6 @@ function GameplayScene:onEnter() end
 
 function GameplayScene:_applyCommandResults(results)
     self.commandResults = results
-    local pathPixels
-    for _, result in ipairs(results) do
-        if result.accepted then
-            for _, event in ipairs(result.events) do
-                if event.type == "WALL_PLACED"
-                    or event.type == "TOWER_PLACED" then
-                    pathPixels = pathPixels or self.map:getPathPixels()
-                    for index, targetIndex in ipairs(event.reroutes) do
-                        local enemy = self.enemies[index]
-                        if enemy and targetIndex > 0
-                            and type(enemy.updatePath) == "function" then
-                            enemy:updatePath(pathPixels, targetIndex)
-                        end
-                    end
-                end
-            end
-        end
-    end
 end
 
 function GameplayScene:update(dt)
@@ -179,6 +164,19 @@ function GameplayScene:update(dt)
         local spawned = self.waveManager:update(dt, pathPixels, entryPixel, exitPixel)
         if spawned then
             for _, e in ipairs(spawned) do
+                assert(type(self.gameState.nextEntityId) == "number"
+                        and self.gameState.nextEntityId ==
+                            math.floor(self.gameState.nextEntityId)
+                        and self.gameState.nextEntityId > 0,
+                    "state nextEntityId must be a positive integer")
+                local nextEntityId = self.gameState.nextEntityId + 1
+                assert(nextEntityId == nextEntityId
+                        and nextEntityId < math.huge
+                        and nextEntityId >
+                            self.gameState.nextEntityId,
+                    "nextEntityId increment is not representable")
+                e.id = self.gameState.nextEntityId
+                self.gameState.nextEntityId = nextEntityId
                 self.enemies[#self.enemies + 1] = e
             end
         end
