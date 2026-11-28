@@ -2,6 +2,9 @@ local CommandResult = require("03_game.simulation.commandResult")
 local GameMap = require("03_game.gameMap")
 local Pathfinder = require("03_game.pathfinder")
 local PathReroute = require("03_game.pathReroute")
+local EconomyPolicy = require("03_game.economyPolicy")
+local PlaceWallTransaction =
+    require("03_game.simulation.placeWallTransaction")
 
 local RemoveWallTransaction = {}
 
@@ -110,6 +113,21 @@ local function sameReferences(left, right)
         end
     end
     return true
+end
+
+local function snapshotRefundPolicy()
+    local policy = EconomyPolicy.wall
+    assert(type(policy) == "table", "wall refund policy must be a table")
+    return {
+        refundRate = policy.refundRate,
+        rounding = policy.rounding,
+    }
+end
+
+local function sameRefundPolicy(left, right)
+    return type(left) == "table"
+        and left.refundRate == right.refundRate
+        and left.rounding == right.rounding
 end
 
 local function sameJoinPlans(left, right)
@@ -251,6 +269,11 @@ local function matchesPublicPreview(preview, expected)
         and preview.code == expected.code
         and preview.col == expected.col
         and preview.row == expected.row
+        and preview.installationCost == expected.installationCost
+        and preview.refund == expected.refund
+        and preview.goldAfter == expected.goldAfter
+        and preview.totalEarnedAfter == expected.totalEarnedAfter
+        and sameRefundPolicy(preview.refundPolicy, expected.refundPolicy)
         and sameJoinPlans(preview.joinPlans, expected.joinPlans)
         and sameGrid(preview.grid, expected.grid, expected.rows, expected.cols)
         and samePath(preview.path, expected.path)
@@ -329,11 +352,30 @@ function RemoveWallTransaction.preview(state, command)
         return rejected(reason or "NO_SAFE_JOIN")
     end
 
+    local installationCost = PlaceWallTransaction.WALL_COST
+    local refundPolicy = snapshotRefundPolicy()
+    local refund = EconomyPolicy.getWallRefund(installationCost)
+    local goldAfter = state.economy.gold + refund
+    local totalEarnedAfter = state.economy.totalEarned + refund
+    assert(isFiniteNumber(goldAfter) and goldAfter > state.economy.gold,
+        "gold addition is not representable")
+    assert(isFiniteNumber(totalEarnedAfter)
+            and totalEarnedAfter > state.economy.totalEarned,
+        "totalEarned addition is not representable")
+
     local result = {
         accepted = true,
         code = "READY",
         col = col,
         row = row,
+        installationCost = installationCost,
+        refund = refund,
+        goldAfter = goldAfter,
+        totalEarnedAfter = totalEarnedAfter,
+        refundPolicy = {
+            refundRate = refundPolicy.refundRate,
+            rounding = refundPolicy.rounding,
+        },
         grid = copyGrid(candidateGrid, map.rows, map.cols),
         path = copyPath(candidatePath),
         joinPlans = copyJoinPlans(joinPlans),
@@ -346,6 +388,14 @@ function RemoveWallTransaction.preview(state, command)
             code = result.code,
             col = col,
             row = row,
+            installationCost = installationCost,
+            refund = refund,
+            goldAfter = goldAfter,
+            totalEarnedAfter = totalEarnedAfter,
+            refundPolicy = {
+                refundRate = refundPolicy.refundRate,
+                rounding = refundPolicy.rounding,
+            },
             rows = map.rows,
             cols = map.cols,
             grid = copyGrid(result.grid, map.rows, map.cols),
@@ -354,10 +404,16 @@ function RemoveWallTransaction.preview(state, command)
         },
         consumed = false,
         map = state.map,
+        economy = state.economy,
         grid = candidateGrid,
         path = candidatePath,
         col = col,
         row = row,
+        installationCost = installationCost,
+        refund = refund,
+        goldAfter = goldAfter,
+        totalEarnedAfter = totalEarnedAfter,
+        refundPolicy = refundPolicy,
         joinPlans = copyJoinPlans(joinPlans),
     }
     return result
@@ -370,47 +426,46 @@ function RemoveWallTransaction.commit(state, preview)
     assert(plan.consumed == false, "preview has already been committed")
     assert(matchesPublicPreview(preview, plan.public),
         "preview data changed after creation")
-    assert(plan.map == state.map,
+    assert(plan.map == state.map and plan.economy == state.economy,
         "preview is stale because state ownership changed")
     assert(state.revision == plan.snapshot.revision,
         "preview is stale because the revision changed")
     assert(matchesSnapshot(state, plan.snapshot),
         "preview is stale because the transaction inputs changed")
+    assert(PlaceWallTransaction.WALL_COST == plan.installationCost,
+        "preview is stale because wall cost changed")
+    local currentPolicy = snapshotRefundPolicy()
+    assert(currentPolicy.refundRate == plan.refundPolicy.refundRate
+            and currentPolicy.rounding == plan.refundPolicy.rounding,
+        "preview is stale because wall refund policy changed")
+    assert(EconomyPolicy.getWallRefund(PlaceWallTransaction.WALL_COST)
+            == plan.refund,
+        "preview refund changed under current policy")
 
     local revision = state.revision + 1
     assert(isFiniteNumber(revision) and revision == state.revision + 1
             and revision > state.revision,
         "revision increment is not representable")
+    assert(plan.goldAfter == state.economy.gold + plan.refund,
+        "refund gold result changed after preview")
+    assert(plan.totalEarnedAfter
+            == state.economy.totalEarned + plan.refund,
+        "refund totalEarned result changed after preview")
 
     local pathPixels = {}
     for index, node in ipairs(plan.path) do
         local x, y = state.map:cellToPixel(node.col, node.row)
         pathPixels[index] = {x = x, y = y}
     end
-    local joins = {}
-    for _, joinPlan in ipairs(plan.joinPlans) do
-        local found = false
-        for _, enemy in ipairs(state.enemies) do
-            if enemy.id == joinPlan.enemyId then
-                assert(enemy:canApplyJoinPlan(pathPixels, joinPlan),
-                    "validated enemy join plan must remain applicable")
-                joins[#joins + 1] = {
-                    enemy = enemy,
-                    plan = joinPlan,
-                }
-                found = true
-                break
-            end
-        end
-        assert(found, "validated enemy join target must exist")
-    end
-    for _, join in ipairs(joins) do
-        assert(join.enemy:applyJoinPlan(pathPixels, join.plan),
-            "validated enemy join plan must apply")
-    end
+    local applications = PathReroute.prepareJoinApplications(
+        state.enemies, pathPixels, plan.joinPlans
+    )
+    PathReroute.applyJoinApplications(applications)
 
     state.map.grid = plan.grid
     state.map.currentPath = plan.path
+    state.economy.gold = plan.goldAfter
+    state.economy.totalEarned = plan.totalEarnedAfter
     state.revision = revision
     plan.consumed = true
     return revision
@@ -429,6 +484,12 @@ function RemoveWallTransaction.handle(state, command)
             type = "WALL_REMOVED",
             col = plan.col,
             row = plan.row,
+            installationCost = plan.installationCost,
+            refund = plan.refund,
+            refundPolicy = {
+                refundRate = plan.refundPolicy.refundRate,
+                rounding = plan.refundPolicy.rounding,
+            },
             joinPlans = copyJoinPlans(plan.joinPlans),
         },
     })

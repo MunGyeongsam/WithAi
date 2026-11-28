@@ -474,27 +474,10 @@ function PlaceTowerTransaction.commit(state, preview)
         local x, y = state.map:cellToPixel(node.col, node.row)
         pathPixels[index] = {x = x, y = y}
     end
-    local joins = {}
-    for _, joinPlan in ipairs(plan.joinPlans) do
-        local found = false
-        for _, enemy in ipairs(state.enemies) do
-            if enemy.id == joinPlan.enemyId then
-                assert(enemy:canApplyJoinPlan(pathPixels, joinPlan),
-                    "validated enemy join plan must remain applicable")
-                joins[#joins + 1] = {
-                    enemy = enemy,
-                    plan = joinPlan,
-                }
-                found = true
-                break
-            end
-        end
-        assert(found, "validated enemy join target must exist")
-    end
-    for _, join in ipairs(joins) do
-        assert(join.enemy:applyJoinPlan(pathPixels, join.plan),
-            "validated enemy join plan must apply")
-    end
+    local applications = PathReroute.prepareJoinApplications(
+        state.enemies, pathPixels, plan.joinPlans
+    )
+    PathReroute.applyJoinApplications(applications)
 
     state.map.grid = plan.grid
     state.map.currentPath = plan.path

@@ -2,7 +2,7 @@
 
 > 상태 문서 버전: 2
 > 최종 갱신: 2026-11-29
-> 기준 worklog: [024_2026-11-29_session.md](../../worklogs/024_2026-11-29_session.md)
+> 기준 worklog: [025_2026-11-29_session.md](../../worklogs/025_2026-11-29_session.md)
 > 관리 상태: 운영 중
 
 ## 목적
@@ -41,7 +41,8 @@
 | TD-M2-005 | RT-01~RT-08 통합과 M2 종료 검토 | 완료 | P0 | TD-M2-004 완료 | [M2 마일스톤](M2-path-edit-atomicity.md), `022_2026-11-28_session.md` | M3 착수 계획으로 인계한다. |
 | TD-PLAN-003 | M3 경제·판매·업그레이드 착수 계획 | 완료 | P0 | TD-M2-005 완료 | [M3 마일스톤](M3-economy-transactions.md), [TD-PLAN-003](TD-PLAN-003-M3-economy-transactions-plan.md), `023_2026-11-28_session.md` | 총 투자액과 UPGRADE_TOWER 첫 구현으로 인계한다. |
 | TD-M3-001 | 총 투자액과 UPGRADE_TOWER Transaction | 완료 | P0 | TD-PLAN-003 완료 | [M3 마일스톤](M3-economy-transactions.md), [TD-PLAN-003](TD-PLAN-003-M3-economy-transactions-plan.md), `024_2026-11-29_session.md` | wall refund 정책 결정 세션으로 인계한다. |
-| TD-M3-002 | 벽 환급 정책과 REMOVE_WALL refund | 보류 | P0 | TD-M3-001 완료, 환급 정책 결정 필요 | [M3 마일스톤](M3-economy-transactions.md), [TD-PLAN-003](TD-PLAN-003-M3-economy-transactions-plan.md) | wall refund rate와 반올림을 확정한다. |
+| TD-M3-002 | 벽 환급 정책과 REMOVE_WALL refund | 완료 | P0 | TD-M3-001 완료 | [M3 마일스톤](M3-economy-transactions.md), [TD-PLAN-003](TD-PLAN-003-M3-economy-transactions-plan.md), `025_2026-11-29_session.md` | SELL_TOWER refund 정책 결정으로 인계한다. |
+| TD-M3-003 | SELL_TOWER path·join·refund Transaction | 보류 | P0 | TD-M3-002 완료, tower refund 정책 결정 필요 | [M3 마일스톤](M3-economy-transactions.md), [TD-PLAN-003](TD-PLAN-003-M3-economy-transactions-plan.md) | tower refund rate와 반올림 또는 wall policy 재사용을 확정한다. |
 | TD-004 | 레벨별 웨이브 데이터와 검증 | 대기 | P1 | M1~M3 완료 | [GDD](../design/001_2026-11-28_tower-defense-gdd.md), `009_2026-11-28_session.md` | 확정된 데이터·실행 경계를 따라 6/7/8웨이브를 구현 |
 
 ### 상태 정의
@@ -58,13 +59,13 @@
 
 ## 다음 세션
 
-- 우선 작업: `TD-M3-002`
-- 작업 형태: 벽 환급 정책 확정 후 REMOVE_WALL refund 구현
-- 현재 차단 요소: wall refund rate와 금액 반올림 사용자 결정이 필요함
-- 시작 프롬프트 원본: [024_2026-11-29_session.md](../../worklogs/024_2026-11-29_session.md)의
+- 우선 작업: `TD-M3-003`
+- 작업 형태: tower refund 정책 확정 후 SELL_TOWER Transaction 구현
+- 현재 차단 요소: tower refund rate와 반올림 또는 wall policy 재사용 결정이 필요함
+- 시작 프롬프트 원본: [025_2026-11-29_session.md](../../worklogs/025_2026-11-29_session.md)의
   `다음 세션 프롬프트`
-- 예상 수정 범위: 환급 policy 경계, REMOVE_WALL Transaction, 관련 harness와 runner
-- 기본 제외 범위: SELL_TOWER, 입력·HUD·렌더링·preview UX, 웨이브·밸런스 값
+- 예상 수정 범위: 환급 policy 경계, SELL_TOWER Transaction, 관련 harness와 runner
+- 기본 제외 범위: 입력·HUD·렌더링·preview UX, 웨이브·밸런스 값
 
 ## start-session 절차
 

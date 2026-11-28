@@ -3,11 +3,14 @@ package.path = scriptDirectory .. "../../src/?.lua;" .. package.path
 
 local CommandProcessor = require("03_game.simulation.commandProcessor")
 local Economy = require("03_game.economy")
+local EconomyPolicy = require("03_game.economyPolicy")
 local Enemy = require("03_game.enemy")
 local GameMap = require("03_game.gameMap")
 local GameState = require("03_game.simulation.gameState")
 local RemoveWallTransaction =
     require("03_game.simulation.removeWallTransaction")
+local PlaceWallTransaction =
+    require("03_game.simulation.placeWallTransaction")
 
 local function gridFingerprint(map)
     local values = {}
@@ -50,7 +53,9 @@ local function fingerprint(state)
         gridFingerprint(state.map),
         tostring(#state.map.currentPath),
         tostring(state.economy.gold),
+        tostring(state.economy.lives),
         tostring(state.economy.totalSpent),
+        tostring(state.economy.totalEarned),
         table.concat(enemies, ";"),
         table.concat(towers, ";"),
     }, "|")
@@ -95,7 +100,7 @@ local function addGroundEnemy(state, id)
     return enemy
 end
 
-local function test_preview_and_commit_are_atomic_without_refund()
+local function test_preview_and_commit_apply_refund_atomically()
     local state = newState()
     local enemy = addGroundEnemy(state, 10)
     local preview = RemoveWallTransaction.preview(state, command(1, 3, 3))
@@ -105,6 +110,8 @@ local function test_preview_and_commit_are_atomic_without_refund()
 
     assert(preview.accepted == true)
     assert(state.map:getCellType(3, 3) == GameMap.CELL_WALL)
+    assert(state.economy.gold == 50)
+    assert(state.economy.totalEarned == 50)
     assert(enemy.x == beforeX and enemy.y == beforeY)
     assert(enemy._pendingPath == nil)
     assert(#preview.joinPlans == 1)
@@ -115,13 +122,18 @@ local function test_preview_and_commit_are_atomic_without_refund()
 
     assert(state.map:getCellType(3, 3) == GameMap.CELL_EMPTY)
     assert(state.map.currentPath == state.map:getPath())
-    assert(state.economy.gold == 50)
+    assert(state.economy.gold == 53)
     assert(state.economy.totalSpent == 0)
+    assert(state.economy.totalEarned == 53)
+    assert(preview.installationCost == 5)
+    assert(preview.refund == 3)
+    assert(preview.goldAfter == 53)
+    assert(preview.totalEarnedAfter == 53)
     assert(state.revision == 1)
     assert(enemy.x == beforeX and enemy.y == beforeY)
     assert(enemy.progress >= beforeProgress)
     assert(enemy._pendingPath ~= nil)
-    print("[PASS] test_preview_and_commit_are_atomic_without_refund")
+    print("[PASS] test_preview_and_commit_apply_refund_atomically")
 end
 
 local function test_commit_preserves_current_segment_then_moves_forward()
@@ -202,6 +214,22 @@ local function test_one_unsafe_enemy_rejects_all_joins()
     print("[PASS] test_one_unsafe_enemy_rejects_all_joins")
 end
 
+local function test_blocked_path_rejects_without_mutation()
+    local state = newState()
+    local map = state.map
+    map.grid[map.exitRow][map.exitCol] = GameMap.CELL_TOWER
+    local before = fingerprint(state)
+
+    local preview = RemoveWallTransaction.preview(
+        state, command(70, 3, 3)
+    )
+
+    assert(preview.accepted == false)
+    assert(preview.code == "PATH_BLOCKED")
+    assert(fingerprint(state) == before)
+    print("[PASS] test_blocked_path_rejects_without_mutation")
+end
+
 local function test_flying_enemy_is_not_given_a_join_plan()
     local state = newState()
     local path = state.map:getPathPixels()
@@ -232,6 +260,8 @@ local function test_public_mutation_and_stale_preview_cannot_commit()
     assert(not ok)
     assert(tostring(message):find("preview data changed", 1, true))
     assert(state.map:getCellType(3, 3) == GameMap.CELL_WALL)
+    assert(state.economy.gold == 50)
+    assert(state.economy.totalEarned == 50)
 
     local staleState = newState()
     preview = RemoveWallTransaction.preview(staleState, command(10, 3, 3))
@@ -243,6 +273,55 @@ local function test_public_mutation_and_stale_preview_cannot_commit()
     assert(tostring(message):find("transaction inputs changed", 1, true))
     assert(staleState.map:getCellType(3, 3) == GameMap.CELL_WALL)
     print("[PASS] test_public_mutation_and_stale_preview_cannot_commit")
+end
+
+local function assertPolicyChangeIsStale(change, expectedMessage)
+    local state = newState()
+    local preview = RemoveWallTransaction.preview(state, command(90, 3, 3))
+    local before = fingerprint(state)
+    local originalRate = EconomyPolicy.wall.refundRate
+    local originalRounding = EconomyPolicy.wall.rounding
+    local originalCost = PlaceWallTransaction.WALL_COST
+    local ok, message = pcall(function()
+        change()
+        RemoveWallTransaction.commit(state, preview)
+    end)
+    EconomyPolicy.wall.refundRate = originalRate
+    EconomyPolicy.wall.rounding = originalRounding
+    PlaceWallTransaction.WALL_COST = originalCost
+
+    assert(ok == false)
+    assert(tostring(message):find(expectedMessage, 1, true))
+    assert(fingerprint(state) == before)
+end
+
+local function test_commit_rejects_changed_refund_policy_and_cost()
+    assertPolicyChangeIsStale(function()
+        EconomyPolicy.wall.refundRate = 0.5
+    end, "wall refund policy changed")
+    assertPolicyChangeIsStale(function()
+        EconomyPolicy.wall.rounding = "floor"
+    end, "wall refund policy changed")
+    assertPolicyChangeIsStale(function()
+        PlaceWallTransaction.WALL_COST = 6
+    end, "wall cost changed")
+    print("[PASS] test_commit_rejects_changed_refund_policy_and_cost")
+end
+
+local function test_public_refund_policy_mutation_cannot_commit()
+    local state = newState()
+    local preview = RemoveWallTransaction.preview(state, command(91, 3, 3))
+    local before = fingerprint(state)
+    preview.refundPolicy.refundRate = 0.5
+
+    local ok, message = pcall(function()
+        RemoveWallTransaction.commit(state, preview)
+    end)
+
+    assert(ok == false)
+    assert(tostring(message):find("preview data changed", 1, true))
+    assert(fingerprint(state) == before)
+    print("[PASS] test_public_refund_policy_mutation_cannot_commit")
 end
 
 local function test_processor_commits_before_simulation()
@@ -260,11 +339,14 @@ local function test_processor_commits_before_simulation()
     print("[PASS] test_processor_commits_before_simulation")
 end
 
-test_preview_and_commit_are_atomic_without_refund()
+test_preview_and_commit_apply_refund_atomically()
 test_commit_preserves_current_segment_then_moves_forward()
 test_rejections_preserve_complete_fingerprint()
 test_one_unsafe_enemy_rejects_all_joins()
+test_blocked_path_rejects_without_mutation()
 test_flying_enemy_is_not_given_a_join_plan()
 test_public_mutation_and_stale_preview_cannot_commit()
+test_commit_rejects_changed_refund_policy_and_cost()
+test_public_refund_policy_mutation_cannot_commit()
 test_processor_commits_before_simulation()
 print("\n=== All remove_wall_transaction_harness tests passed ===")

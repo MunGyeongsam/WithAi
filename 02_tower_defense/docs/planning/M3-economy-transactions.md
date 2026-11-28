@@ -41,8 +41,9 @@
 - commit-time 예외 rollback
 - 저장, 메타 진행, 네트워크, 리플레이
 
-현재 구현의 60% 판매 계산은 테스트 가능한 후보 사실이며 최종 정책값이 아니다.
-실제 환급 거래는 정책 상수 또는 주입 가능한 policy 모듈이 결정된 뒤 연결한다.
+현재 Tower의 60% 판매 계산은 테스트 가능한 후보 사실이며 최종 정책값이 아니다.
+벽 환급 거래는 `economyPolicy.lua`의 설정값을 사용하며, Transaction에는
+환급률이나 반올림 방식을 하드코딩하지 않는다.
 `UPGRADE_TOWER`는 환급 정책과 독립적이므로 이 결정 전에 착수할 수 있다.
 
 ## 상태와 소유권
@@ -53,7 +54,7 @@
 | 타워 설치·업그레이드 투자액 | Tower instance | 설치 시 초기화하고 성공한 업그레이드 commit에서만 증가 |
 | 타워 레벨·능력치 | Tower instance | `UPGRADE_TOWER` commit에서만 변경 |
 | 타워 존재·맵 점유 | GameState/Tower/Map | `SELL_TOWER` commit에서 원자적으로 제거 |
-| 벽 존재·투자 원가 | Map Domain 또는 wall ledger | 설치 비용과 환급 계산의 근거를 결정해야 함 |
+| 벽 존재·투자 원가 | Map Domain + `PlaceWallTransaction.WALL_COST` | 현재 공통 설치비를 환급 원가로 사용 |
 | Command 대상 | stable entity ID | 배열 인덱스를 외부 식별자로 사용하지 않음 |
 | 거래 결과 | CommandResult | 성공 코드·거절 원인과 event 순서를 보존 |
 
@@ -149,14 +150,15 @@ event 순서를 포함한다.
 
 | 결정 | 현재 사실 | 다음 구현에 필요한 선택 | 차단 범위 |
 |---|---|---|---|
-| 환급률 | Tower 계산은 60% 후보, GDD는 `0 < refund < investment`만 확정 | `wallRefundRate`와 `towerRefundRate` 각각 확정 또는 같은 rate 사용 여부 | SELL/REMOVE refund commit |
-| 금액 반올림 | 현재 `getSellValue`는 `math.floor` 사용 | 소수 투자액 발생 시 floor/round/ceil | preview와 총 투자액 테스트 |
-| 벽 원가 소유 | 현재 grid는 wall 비용 이력 없음 | 공통 비용 사용 또는 wall ledger 도입 | 위치별 할인 정책 가능성 |
+| wall refund policy | 60%, `round`, `economyPolicy.lua`에 설정 | TD-M3-002에서 확정 | 없음 |
+| tower refund policy | Tower의 기존 예시 계산은 60%·`floor`지만 최종 정책 아님 | `towerRefundRate`와 반올림 확정 또는 wall policy 재사용 여부 | SELL_TOWER refund commit |
+| 벽 원가 소유 | 현재 모든 벽 설치비가 공통 `WALL_COST`임 | 위치별 원가가 필요해질 때만 wall ledger | 현재 없음 |
 
 위 결정이 없어도 `UPGRADE_TOWER`의 구조적 원자성과 총 투자액 기록은 기존 비용
 데이터로 착수할 수 있다. 현재 `Tower:upgrade`와 전투 연속성을 유지하기 위해
-업그레이드 commit은 target과 cooldown을 변경하지 않는다. 환급률 자체는 정책
-결정 전 확정하지 않는다.
+업그레이드 commit은 target과 cooldown을 변경하지 않는다. wall 환급률은 60%,
+반올림은 `round`로 사용자 확정했고, tower 환급률과 반올림은 `SELL_TOWER`
+전에 별도 정책 결정이 필요하다.
 
 ## 작업 묶음
 
@@ -179,9 +181,12 @@ event 순서를 포함한다.
 ## 종료 기준
 
 - [x] 성공한 upgrade가 비용과 투자액을 정확히 누적한다.
-- [ ] 실패·취소·중복 요청이 경제와 전체 Simulation fingerprint를 유지한다.
-- [ ] wall refund와 tower sell이 정책 환급액을 preview에서 계산하고 commit에서
-  대상 제거와 같은 거래로 적용한다.
+- [x] wall refund의 실패·취소·중복 요청이 경제와 전체 Simulation fingerprint를
+  유지한다.
+- [x] wall refund가 정책 환급액을 preview에서 계산하고 commit에서 대상 제거와
+  같은 거래로 적용한다.
+- [ ] tower sell이 정책 환급액을 preview에서 계산하고 commit에서 대상 제거와
+  같은 거래로 적용한다.
 - [ ] `SELL_TOWER`가 모든 지상 적 join 성공 뒤에만 타워와 점유를 제거한다.
 - [ ] `EC-01`~`EC-08`이 단일 통합 harness에 관찰된다.
 - [ ] Lua 5.1/LuaJIT 전체 runner와 diagnostics가 통과한다.

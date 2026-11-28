@@ -279,4 +279,78 @@ function PathReroute.plan(grid, rows, cols, cellSize, path, enemies,
     return joins
 end
 
+local function shadowCopy(value)
+    local copy = {}
+    for key, field in pairs(value) do
+        copy[key] = field
+    end
+    return setmetatable(copy, getmetatable(value))
+end
+
+local function pendingFieldsChangedOnly(original, shadow)
+    for key, value in pairs(original) do
+        if key ~= "_pendingPath"
+            and key ~= "_pendingJoinIndex"
+            and key ~= "_pendingProgress"
+            and shadow[key] ~= value then
+            return false
+        end
+    end
+    for key in pairs(shadow) do
+        if key ~= "_pendingPath"
+            and key ~= "_pendingJoinIndex"
+            and key ~= "_pendingProgress"
+            and original[key] == nil then
+            return false
+        end
+    end
+    return true
+end
+
+function PathReroute.prepareJoinApplications(enemies, path, plans)
+    local byId = {}
+    for _, enemy in ipairs(enemies) do
+        byId[enemy.id] = enemy
+    end
+
+    local applications = {}
+    for _, plan in ipairs(plans) do
+        local enemy = byId[plan.enemyId]
+        assert(enemy ~= nil,
+            "validated enemy join target must exist")
+        assert(enemy:canApplyJoinPlan(path, plan),
+            "validated enemy join plan must remain applicable")
+        applications[#applications + 1] = {
+            enemy = enemy,
+            plan = plan,
+        }
+    end
+
+    for _, application in ipairs(applications) do
+        local enemy = application.enemy
+        local shadow = shadowCopy(enemy)
+        assert(shadow:applyJoinPlan(path, application.plan),
+            "validated enemy join plan must apply")
+        assert(pendingFieldsChangedOnly(enemy, shadow),
+            "join application changed unexpected enemy fields")
+        assert(shadow._pendingPath == path
+                and shadow._pendingJoinIndex == application.plan.joinIndex
+                and shadow._pendingProgress == application.plan.progress,
+            "join application did not produce the validated pending path")
+        application.pendingPath = shadow._pendingPath
+        application.pendingJoinIndex = shadow._pendingJoinIndex
+        application.pendingProgress = shadow._pendingProgress
+    end
+    return applications
+end
+
+function PathReroute.applyJoinApplications(applications)
+    for _, application in ipairs(applications) do
+        local enemy = application.enemy
+        enemy._pendingPath = application.pendingPath
+        enemy._pendingJoinIndex = application.pendingJoinIndex
+        enemy._pendingProgress = application.pendingProgress
+    end
+end
+
 return PathReroute

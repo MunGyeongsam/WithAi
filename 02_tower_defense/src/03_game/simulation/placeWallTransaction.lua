@@ -5,7 +5,7 @@ local PathReroute = require("03_game.pathReroute")
 
 local PlaceWallTransaction = {}
 
-local WALL_COST = 5
+local DEFAULT_WALL_COST = 5
 local previewPlans = setmetatable({}, {__mode = "k"})
 
 local function isFiniteNumber(value)
@@ -333,7 +333,11 @@ function PlaceWallTransaction.preview(state, command)
         return rejected("CELL_OCCUPIED")
     end
 
-    if state.economy.gold < WALL_COST then
+    local wallCost = PlaceWallTransaction.WALL_COST
+    if not isFiniteNumber(wallCost) or wallCost <= 0 then
+        error("wall cost must be a finite positive number")
+    end
+    if state.economy.gold < wallCost then
         return rejected("INSUFFICIENT_GOLD")
     end
 
@@ -377,7 +381,7 @@ function PlaceWallTransaction.preview(state, command)
         row = row,
         grid = copyGrid(candidateGrid, map.rows, map.cols),
         path = copyPath(candidatePath),
-        cost = WALL_COST,
+        cost = wallCost,
         reroutes = copyArrayReferences(reroutes),
         joinPlans = copyJoinPlans(joinPlans),
     }
@@ -404,7 +408,7 @@ function PlaceWallTransaction.preview(state, command)
         path = candidatePath,
         col = col,
         row = row,
-        cost = WALL_COST,
+        cost = wallCost,
         reroutes = copyArrayReferences(reroutes),
         joinPlans = copyJoinPlans(joinPlans),
     }
@@ -424,6 +428,8 @@ function PlaceWallTransaction.commit(state, preview)
         "preview is stale because the revision changed")
     assert(matchesSnapshot(state, plan.snapshot),
         "preview is stale because the transaction inputs changed")
+    assert(PlaceWallTransaction.WALL_COST == plan.cost,
+        "preview is stale because wall cost changed")
 
     assertValidTransactionState(state)
     local gold = state.economy.gold - plan.cost
@@ -443,27 +449,10 @@ function PlaceWallTransaction.commit(state, preview)
         local x, y = state.map:cellToPixel(node.col, node.row)
         pathPixels[index] = {x = x, y = y}
     end
-    local joins = {}
-    for _, joinPlan in ipairs(plan.joinPlans) do
-        local found = false
-        for _, enemy in ipairs(state.enemies) do
-            if enemy.id == joinPlan.enemyId then
-                assert(enemy:canApplyJoinPlan(pathPixels, joinPlan),
-                    "validated enemy join plan must remain applicable")
-                joins[#joins + 1] = {
-                    enemy = enemy,
-                    plan = joinPlan,
-                }
-                found = true
-                break
-            end
-        end
-        assert(found, "validated enemy join target must exist")
-    end
-    for _, join in ipairs(joins) do
-        assert(join.enemy:applyJoinPlan(pathPixels, join.plan),
-            "validated enemy join plan must apply")
-    end
+    local applications = PathReroute.prepareJoinApplications(
+        state.enemies, pathPixels, plan.joinPlans
+    )
+    PathReroute.applyJoinApplications(applications)
 
     state.map.grid = plan.grid
     state.map.currentPath = plan.path
@@ -498,6 +487,6 @@ function PlaceWallTransaction.handle(state, command)
     })
 end
 
-PlaceWallTransaction.WALL_COST = WALL_COST
+PlaceWallTransaction.WALL_COST = DEFAULT_WALL_COST
 
 return PlaceWallTransaction

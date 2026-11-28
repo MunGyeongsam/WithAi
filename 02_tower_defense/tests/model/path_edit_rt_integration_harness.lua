@@ -658,6 +658,37 @@ local function test_all_joins_are_validated_before_any_state_change()
     print("[PASS] every join validates before any live state is changed")
 end
 
+local function test_second_join_apply_failure_preserves_fingerprint()
+    local state = newState()
+    local first = addGroundEnemy(state, 1, 1, 0.25)
+    local second = addGroundEnemy(state, 2, 4, 0.25)
+    local before = fingerprintState(state)
+    local originalApply = Enemy.applyJoinPlan
+    local applications = 0
+    first.applyJoinPlan = function(self, path, plan)
+        applications = applications + 1
+        return originalApply(self, path, plan)
+    end
+    second.applyJoinPlan = function()
+        applications = applications + 1
+        assert(applications == 2)
+        return false
+    end
+
+    local ok, message = pcall(function()
+        runCommands(state, {
+            command(117, "PLACE_WALL", {col = 3, row = 3}),
+        })
+    end)
+
+    assert(ok == false)
+    assert(tostring(message):find("must apply", 1, true))
+    assert(applications == 2)
+    assert(fingerprintState(state) == before)
+    assert(first._pendingPath == nil and second._pendingPath == nil)
+    print("[PASS] a second join apply failure leaves live state unchanged")
+end
+
 test_rt01_preserves_position_then_moves_forward()
 test_rt02_rejects_occupied_segment_atomically()
 test_rt03_shares_one_path_calculation_and_plans_each_join()
@@ -670,5 +701,6 @@ test_pending_join_reedit_and_ids_are_preserved()
 test_rejected_remove_and_place_keep_entity_counter()
 test_same_tick_command_and_event_order_is_fixed()
 test_all_joins_are_validated_before_any_state_change()
+test_second_join_apply_failure_preserves_fingerprint()
 
 print("\n=== All path_edit_rt_integration_harness tests passed ===")
