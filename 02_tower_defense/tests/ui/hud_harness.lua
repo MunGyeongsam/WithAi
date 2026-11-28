@@ -187,12 +187,19 @@ local function test_start_wave_only_advances_from_build_phase()
     local y = button.y + button.h / 2
 
     tap(scene, x, y)
+    assert(scene.commandProcessor:pendingCount() == 1)
+    assert(scene.state == GameplayScene.STATE_BUILD)
+    assert(scene.waveManager:getCurrentWave() == 0)
+
+    scene:update(1 / 60)
+
     assert(scene.state == GameplayScene.STATE_WAVE)
     assert(scene.waveManager:getCurrentWave() == 1)
 
     local fingerprintAfterStart = stateFingerprint(scene)
     tap(scene, x, y)
 
+    assert(scene.commandProcessor:pendingCount() == 0)
     assert(stateFingerprint(scene) == fingerprintAfterStart)
     assert(scene.waveManager:getCurrentWave() == 1)
     print("[PASS] test_start_wave_only_advances_from_build_phase")

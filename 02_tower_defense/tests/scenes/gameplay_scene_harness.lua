@@ -44,6 +44,7 @@ StubWaveManager.__index = StubWaveManager
 function StubWaveManager.new()
     local self = setmetatable({}, StubWaveManager)
     self.currentWave = 0
+    self.totalWaves = 10
     self.spawnQueue = {}
     self.spawnTimer = 0
     self.spawning = false

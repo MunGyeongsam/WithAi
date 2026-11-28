@@ -12,9 +12,38 @@ local PlaceWallTransaction =
     require("03_game.simulation.placeWallTransaction")
 local PlaceTowerTransaction =
     require("03_game.simulation.placeTowerTransaction")
+local StartWaveTransaction =
+    require("03_game.simulation.startWaveTransaction")
 
 local GameplayScene = {}
-GameplayScene.__index = GameplayScene
+
+local GAME_STATE_FIELDS = {
+    state = "phase",
+    map = "map",
+    economy = "economy",
+    waveManager = "wave",
+    towers = "towers",
+    enemies = "enemies",
+}
+
+function GameplayScene.__index(self, key)
+    local stateField = GAME_STATE_FIELDS[key]
+    local gameState = rawget(self, "gameState")
+    if stateField and gameState then
+        return gameState[stateField]
+    end
+    return GameplayScene[key]
+end
+
+function GameplayScene.__newindex(self, key, value)
+    local stateField = GAME_STATE_FIELDS[key]
+    local gameState = rawget(self, "gameState")
+    if stateField and gameState then
+        gameState[stateField] = value
+        return
+    end
+    rawset(self, key, value)
+end
 
 -- 게임 상태
 local STATE_BUILD = "build"
@@ -35,25 +64,20 @@ function GameplayScene.new(baseWidth, baseHeight, levelIndex)
     self.levelIndex = levelIndex
 
     local levelData = Levels.getLevel(levelIndex)
-    self.map = GameMap.new(levelData)
-    self.economy = Economy.new(levelData.startGold, levelData.startLives)
-    self.waveManager = WaveManager.new()
     self.hud = Hud.new(baseWidth, baseHeight)
 
-    self.towers = {}
-    self.enemies = {}
-    self.state = STATE_BUILD
     self.gameState = GameState.new({
-        phase = self.state,
-        map = self.map,
-        economy = self.economy,
-        enemies = self.enemies,
-        towers = self.towers,
-        wave = self.waveManager,
+        phase = STATE_BUILD,
+        map = GameMap.new(levelData),
+        economy = Economy.new(levelData.startGold, levelData.startLives),
+        enemies = {},
+        towers = {},
+        wave = WaveManager.new(),
     })
     self.commandProcessor = CommandProcessor.new(self.gameState, {
         PLACE_WALL = PlaceWallTransaction.handle,
         PLACE_TOWER = PlaceTowerTransaction.handle,
+        START_WAVE = StartWaveTransaction.handle,
     })
     self.commandResults = {}
     self.nextCommandId = 1
@@ -70,15 +94,6 @@ function GameplayScene.new(baseWidth, baseHeight, levelIndex)
 end
 
 function GameplayScene:onEnter() end
-
-function GameplayScene:_syncGameStateReferences()
-    self.gameState.phase = self.state
-    self.gameState.map = self.map
-    self.gameState.economy = self.economy
-    self.gameState.enemies = self.enemies
-    self.gameState.towers = self.towers
-    self.gameState.wave = self.waveManager
-end
 
 function GameplayScene:_applyCommandResults(results)
     self.commandResults = results
@@ -103,11 +118,9 @@ function GameplayScene:_applyCommandResults(results)
 end
 
 function GameplayScene:update(dt)
-    self:_syncGameStateReferences()
     self:_applyCommandResults(self.commandProcessor:drain())
 
     if self.state == STATE_GAMEOVER or self.state == STATE_VICTORY then
-        self.gameState.phase = self.state
         return
     end
 
@@ -186,7 +199,6 @@ function GameplayScene:update(dt)
     end
 
     self.gameState.tick = self.gameState.tick + dt
-    self.gameState.phase = self.state
 end
 
 function GameplayScene:setInputSnapshot(snapshot)
@@ -214,7 +226,6 @@ function GameplayScene:setInputSnapshot(snapshot)
     local col, row = self.map:pixelToCell(tapX, tapY + self.mapOffsetY)
 
     if self.placeMode == PLACE_WALL then
-        self:_syncGameStateReferences()
         self.commandProcessor:enqueue({
             id = self.nextCommandId,
             type = "PLACE_WALL",
@@ -223,7 +234,6 @@ function GameplayScene:setInputSnapshot(snapshot)
         })
         self.nextCommandId = self.nextCommandId + 1
     elseif self.placeMode == PLACE_TOWER then
-        self:_syncGameStateReferences()
         self.commandProcessor:enqueue({
             id = self.nextCommandId,
             type = "PLACE_TOWER",
@@ -240,9 +250,13 @@ end
 
 function GameplayScene:startWave()
     if self.state == STATE_BUILD then
-        if self.waveManager:startNextWave() then
-            self.state = STATE_WAVE
-        end
+        self.commandProcessor:enqueue({
+            id = self.nextCommandId,
+            type = "START_WAVE",
+            tick = self.gameState.tick,
+            payload = {},
+        })
+        self.nextCommandId = self.nextCommandId + 1
     end
 end
 
