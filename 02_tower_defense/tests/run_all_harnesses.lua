@@ -32,6 +32,7 @@ local harnesses = {
     "model/sell_tower_transaction_harness.lua",
     "model/economy_ec_integration_harness.lua",
     "model/path_edit_rt_integration_harness.lua",
+    "model/wave_pipeline_integration_harness.lua",
 }
 
 local function quote(value)

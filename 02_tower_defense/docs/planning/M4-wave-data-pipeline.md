@@ -1,6 +1,6 @@
 # 마일스톤 M4 - 레벨별 웨이브와 데이터 파이프라인
 
-> 상태: 진행 중
+> 상태: 완료
 > 선행 마일스톤: [M3 economy transactions](M3-economy-transactions.md)
 > 관련 GDD: [tower defense GDD](../design/001_2026-11-28_tower-defense-gdd.md)
 > 관련 ADR: [deterministic simulation command architecture](../architecture/002-deterministic-simulation-command-architecture.md)
@@ -13,8 +13,9 @@
 연결하고, 마지막 웨이브의 스폰 종료·적 전멸·생존 생명이 함께 충족될 때만
 승리를 판정하는 결정적 파이프라인을 완성한다.
 
-M4는 `TD-004`로 레벨 데이터 선택과 결정적 스폰 검증을 이미 구현했다.
-남은 작업은 데이터가 View와 완료 판정에 안전하게 읽히는 계약을 확정하는 것이다.
+M4는 `TD-004`로 레벨 데이터 선택과 결정적 스폰 검증을 구현하고,
+`TD-M4-002`~`TD-M4-004`로 다음 위협 ViewData와 완료·terminal 판정을
+하나의 통합 계약으로 검증했다.
 
 ## 사용자에게 제공하는 가치
 
@@ -154,11 +155,11 @@ and lives > 0
 
 - [x] 레벨 1/2/3의 6/7/8웨이브와 deterministic spawn queue가 검증된다.
 - [x] `WaveManager`가 선택된 `levelIndex`를 사용하고 잘못된 인덱스를 거절한다.
-- [ ] 다음 위협 ViewData가 종류·정확한 수량·수량대·특성·출현 순서를 읽기 전용
+- [x] 다음 위협 ViewData가 종류·정확한 수량·수량대·특성·출현 순서를 읽기 전용
   값으로 반환한다.
-- [ ] 다음 웨이브 없음과 조회 오류가 구분된다.
-- [ ] 마지막 웨이브 시작, 스폰 종료, 적 전멸, 생명 보존이 하나의 완료 계약으로
+- [x] 다음 웨이브 없음과 조회 오류가 구분된다.
+- [x] 마지막 웨이브 시작, 스폰 종료, 적 전멸, 생명 보존이 하나의 완료 계약으로
   검증된다.
-- [ ] terminal phase에서 추가 웨이브 시작과 상태 변경이 거절된다.
-- [ ] Lua 5.1/LuaJIT 전체 runner와 diagnostics가 통과한다.
-- [ ] HUD, 입력, 렌더링, 적·타워·경제·웨이브 밸런스 수치가 변경되지 않는다.
+- [x] terminal phase에서 추가 웨이브 시작과 상태 변경이 거절된다.
+- [x] Lua 5.1/LuaJIT 전체 runner와 diagnostics가 통과한다.
+- [x] HUD, 입력, 렌더링, 적·타워·경제·웨이브 밸런스 수치가 변경되지 않는다.
