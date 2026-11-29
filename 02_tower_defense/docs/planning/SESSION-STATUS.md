@@ -2,7 +2,7 @@
 
 > 상태 문서 버전: 2
 > 최종 갱신: 2026-11-29
-> 기준 worklog: [031_2026-11-29_session.md](../../worklogs/031_2026-11-29_session.md)
+> 기준 worklog: [032_2026-11-29_session.md](../../worklogs/032_2026-11-29_session.md)
 > 관리 상태: 운영 중
 
 ## 목적
@@ -48,7 +48,8 @@
 | TD-004 | 레벨별 웨이브 데이터와 검증 | 완료 | P1 | M1~M3 완료 | [GDD](../design/001_2026-11-28_tower-defense-gdd.md), `009_2026-11-28_session.md`, `029_2026-11-29_session.md` | M4 다음 위협 데이터 계약으로 인계한다. |
 | TD-PLAN-004 | M4 웨이브 파이프라인 마일스톤·착수 계획 | 완료 | P0 | TD-004 완료 | [M4 마일스톤](M4-wave-data-pipeline.md), [TD-PLAN-004](TD-PLAN-004-M4-wave-data-pipeline-plan.md), `030_2026-11-29_session.md` | 다음 위협 ViewData 구현으로 인계한다. |
 | TD-M4-002 | 다음 위협 데이터 계약과 검증 | 완료 | P1 | TD-PLAN-004 완료 | [M4 마일스톤](M4-wave-data-pipeline.md), [TD-PLAN-004](TD-PLAN-004-M4-wave-data-pipeline-plan.md), `031_2026-11-29_session.md` | 완료 판정 작업으로 인계한다. |
-| TD-M4-003 | 웨이브 완료와 terminal 판정 | 대기 | P1 | TD-M4-002 완료 | [M4 마일스톤](M4-wave-data-pipeline.md), [TD-PLAN-004](TD-PLAN-004-M4-wave-data-pipeline-plan.md), `031_2026-11-29_session.md` | 마지막 웨이브의 실제 완료와 terminal 거절을 검증한다. |
+| TD-M4-003 | 웨이브 완료와 terminal 판정 | 완료 | P1 | TD-M4-002 완료 | [M4 마일스톤](M4-wave-data-pipeline.md), [TD-PLAN-004](TD-PLAN-004-M4-wave-data-pipeline-plan.md), `032_2026-11-29_session.md` | M4 통합 fingerprint와 종료 판정으로 인계한다. |
+| TD-M4-004 | M4 통합 fingerprint와 종료 판정 | 대기 | P1 | TD-M4-003 완료 | [M4 마일스톤](M4-wave-data-pipeline.md), [TD-PLAN-004](TD-PLAN-004-M4-wave-data-pipeline-plan.md), `032_2026-11-29_session.md` | 데이터·outcome·terminal 거절을 단일 fixture로 검증한다. |
 
 ### 상태 정의
 
@@ -64,12 +65,12 @@
 
 ## 다음 세션
 
-- 우선 작업: `TD-M4-003`
-- 작업 형태: 웨이브 완료와 terminal 판정 구현 및 검증
+- 우선 작업: `TD-M4-004`
+- 작업 형태: M4 통합 fingerprint와 종료 판정
 - 현재 차단 요소: 없음
-- 시작 프롬프트 원본: [031_2026-11-29_session.md](../../worklogs/031_2026-11-29_session.md)의
+- 시작 프롬프트 원본: [032_2026-11-29_session.md](../../worklogs/032_2026-11-29_session.md)의
   `다음 세션 프롬프트`
-- 예상 수정 범위: WaveManager, GameplayScene/필요 시 pure outcome helper, 관련 harness와 runner
+- 예상 수정 범위: M4 통합 harness와 runner, M4·SESSION-STATUS 종료 문서
 - 기본 제외 범위: HUD·입력·렌더링, M3 거래, 웨이브 수량·간격과 적·타워 밸런스 변경
 
 ## start-session 절차

@@ -417,6 +417,69 @@ local function test_final_active_wave_completion_enters_victory()
     return true
 end
 
+local function test_final_spawn_tick_is_not_victory()
+    local scene = newScene()
+    scene.state = GameplayScene.STATE_WAVE
+    scene.waveManager.currentWave = 10
+    scene.waveManager.allWavesComplete = true
+    scene.waveManager.spawning = true
+    resetTrace()
+
+    scene:update(1 / 60)
+
+    assert(scene.state == GameplayScene.STATE_WAVE)
+    assertTrace({
+        "map:path",
+        "wave:update:0.016666666666667",
+        "wave:progress",
+        "economy:gameover",
+    })
+    print("[PASS] test_final_spawn_tick_is_not_victory")
+    return true
+end
+
+local function test_gameover_precedes_final_wave_victory()
+    local scene = newScene()
+    scene.state = GameplayScene.STATE_WAVE
+    scene.waveManager.currentWave = 10
+    scene.waveManager.allWavesComplete = true
+    scene.economy.lives = 0
+    resetTrace()
+
+    scene:update(1 / 60)
+
+    assert(scene.state == "gameover")
+    print("[PASS] test_gameover_precedes_final_wave_victory")
+    return true
+end
+
+local function test_final_wave_waits_for_queue_and_enemies()
+    local sceneWithQueue = newScene()
+    sceneWithQueue.state = GameplayScene.STATE_WAVE
+    sceneWithQueue.waveManager.currentWave = 10
+    sceneWithQueue.waveManager.allWavesComplete = true
+    sceneWithQueue.waveManager.spawnQueue[1] = {
+        type = "normal",
+        delay = 1,
+    }
+
+    sceneWithQueue:update(1 / 60)
+
+    assert(sceneWithQueue.state == GameplayScene.STATE_WAVE)
+
+    local sceneWithEnemy = newScene()
+    sceneWithEnemy.state = GameplayScene.STATE_WAVE
+    sceneWithEnemy.waveManager.currentWave = 10
+    sceneWithEnemy.waveManager.allWavesComplete = true
+    sceneWithEnemy.enemies = {makeEnemy("survivor")}
+
+    sceneWithEnemy:update(1 / 60)
+
+    assert(sceneWithEnemy.state == GameplayScene.STATE_WAVE)
+    print("[PASS] test_final_wave_waits_for_queue_and_enemies")
+    return true
+end
+
 local function test_gameover_check_follows_wave_transition()
     local scene = newScene()
     scene.state = GameplayScene.STATE_WAVE
@@ -459,6 +522,27 @@ local function test_terminal_states_skip_normal_update()
     return true
 end
 
+local function test_terminal_start_wave_returns_invalid_phase()
+    local terminalStates = {"gameover", "victory"}
+
+    for _, state in ipairs(terminalStates) do
+        local scene = newScene()
+        scene.state = state
+        local before = fingerprint(scene)
+
+        scene:startWave()
+        scene:update(1 / 60)
+
+        assert(#scene.commandResults == 1)
+        assert(scene.commandResults[1].accepted == false)
+        assert(scene.commandResults[1].code == "INVALID_PHASE")
+        assert(fingerprint(scene) == before)
+    end
+
+    print("[PASS] test_terminal_start_wave_returns_invalid_phase")
+    return true
+end
+
 test_tower_damage_precedes_enemy_movement()
 test_splash_is_applied_before_other_enemy_updates()
 test_tower_kill_pays_reward_in_same_update()
@@ -467,6 +551,10 @@ test_spawn_runs_after_enemy_movement()
 test_completed_wave_returns_to_build()
 test_nonfinal_wave_completion_returns_to_build()
 test_final_active_wave_completion_enters_victory()
+test_final_spawn_tick_is_not_victory()
+test_gameover_precedes_final_wave_victory()
+test_final_wave_waits_for_queue_and_enemies()
 test_gameover_check_follows_wave_transition()
 test_terminal_states_skip_normal_update()
+test_terminal_start_wave_returns_invalid_phase()
 print("\n=== All gameplay_scene_harness tests passed ===")

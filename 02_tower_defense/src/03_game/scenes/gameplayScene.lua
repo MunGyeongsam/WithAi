@@ -64,6 +64,24 @@ local PLACE_TOWER = "tower"
 
 local WALL_COST = 5
 
+local function resolveOutcome(phase, waveManager, enemies, economy)
+    local waveOutcome
+    if phase == STATE_WAVE
+            and not waveManager:isWaveInProgress()
+            and #enemies == 0 then
+        if waveManager.allWavesComplete then
+            waveOutcome = STATE_VICTORY
+        else
+            waveOutcome = STATE_BUILD
+        end
+    end
+
+    if economy:isGameOver() then
+        return STATE_GAMEOVER
+    end
+    return waveOutcome
+end
+
 function GameplayScene.new(baseWidth, baseHeight, levelIndex)
     local self = setmetatable({}, GameplayScene)
     self.baseWidth = baseWidth
@@ -192,19 +210,16 @@ function GameplayScene:update(dt)
             end
         end
 
-        -- 웨이브 종료 체크
-        if not self.waveManager:isWaveInProgress() and #self.enemies == 0 then
-            if self.waveManager.allWavesComplete then
-                self.state = STATE_VICTORY
-            else
-                self.state = STATE_BUILD
-            end
-        end
     end
 
-    -- 게임 오버
-    if self.economy:isGameOver() then
-        self.state = STATE_GAMEOVER
+    local nextPhase = resolveOutcome(
+        self.state,
+        self.waveManager,
+        self.enemies,
+        self.economy
+    )
+    if nextPhase then
+        self.state = nextPhase
     end
 
     self.gameState.tick = self.gameState.tick + dt
@@ -258,15 +273,17 @@ function GameplayScene:setInputSnapshot(snapshot)
 end
 
 function GameplayScene:startWave()
-    if self.state == STATE_BUILD then
-        self.commandProcessor:enqueue({
-            id = self.nextCommandId,
-            type = "START_WAVE",
-            tick = self.gameState.tick,
-            payload = {},
-        })
-        self.nextCommandId = self.nextCommandId + 1
+    if self.state == STATE_WAVE then
+        return
     end
+
+    self.commandProcessor:enqueue({
+        id = self.nextCommandId,
+        type = "START_WAVE",
+        tick = self.gameState.tick,
+        payload = {},
+    })
+    self.nextCommandId = self.nextCommandId + 1
 end
 
 function GameplayScene:setPlaceMode(mode)

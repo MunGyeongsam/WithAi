@@ -208,6 +208,13 @@ local function test_non_build_phase_preserves_state()
     assertRejectedWithoutChanges(state, "INVALID_PHASE", command(2))
 end
 
+local function test_terminal_phases_preserve_state()
+    for _, phase in ipairs({"victory", "gameover"}) do
+        local state = newState({phase = phase})
+        assertRejectedWithoutChanges(state, "INVALID_PHASE", command(10))
+    end
+end
+
 local function test_completed_campaign_preserves_state()
     local state = newState()
     state.wave.currentWave = state.wave.totalWaves
@@ -331,6 +338,7 @@ end
 
 test_success_commits_wave_phase_revision_and_event_together()
 test_non_build_phase_preserves_state()
+test_terminal_phases_preserve_state()
 test_completed_campaign_preserves_state()
 test_unavailable_start_rolls_back_wave_public_state()
 test_duplicate_pending_object_only_starts_once()
