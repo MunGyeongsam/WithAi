@@ -242,7 +242,6 @@ local function test_tower_damage_precedes_enemy_movement()
         "enemy:damage:target:8",
         "enemy:slow:target:0.4:2",
         "enemy:update:target:0.25",
-        "economy:gameover",
     })
     assert(#scene.enemies == 1)
     assert(fingerprint(scene) ==
@@ -275,7 +274,6 @@ local function test_splash_is_applied_before_other_enemy_updates()
         "enemy:slow:nearby:0.25:1",
         "enemy:update:nearby:0.1",
         "enemy:update:target:0.1",
-        "economy:gameover",
     })
     assert(fingerprint(scene) ==
         "build|150|20|0|150|2|0|0|0|false|false")
@@ -297,7 +295,6 @@ local function test_tower_kill_pays_reward_in_same_update()
         "enemy:damage:target:999",
         "enemy:update:target:0.1",
         "economy:earn:8",
-        "economy:gameover",
     })
     assert(fingerprint(scene) ==
         "build|158|20|0|158|0|0|0|0|false|false")
@@ -323,8 +320,6 @@ local function test_enemy_exit_and_death_update_economy()
         "economy:earn:8",
         "map:path",
         "wave:update:0.5",
-        "wave:progress",
-        "economy:gameover",
     })
     assert(scene.economy.gold == 158)
     assert(scene.economy.lives == 19)
@@ -351,8 +346,6 @@ local function test_spawn_runs_after_enemy_movement()
         "enemy:update:existing:0.2",
         "map:path",
         "wave:update:0.2",
-        "wave:progress",
-        "economy:gameover",
     })
     assert(#scene.enemies == 2)
     assert(scene.enemies[2] == spawned)
@@ -376,10 +369,24 @@ local function test_completed_wave_returns_to_build()
     assertTrace({
         "map:path",
         "wave:update:0.016666666666667",
-        "wave:progress",
-        "economy:gameover",
     })
     print("[PASS] test_completed_wave_returns_to_build")
+    return true
+end
+
+local function test_last_spawn_tick_waits_for_spawning_to_finish()
+    local scene = newScene()
+    scene.state = GameplayScene.STATE_WAVE
+    scene.waveManager.currentWave = 10
+    scene.waveManager.allWavesComplete = true
+    scene.waveManager.spawning = true
+    resetTrace()
+
+    scene:update(1 / 60)
+
+    assert(scene.state == GameplayScene.STATE_WAVE)
+    assert(#scene.enemies == 0)
+    print("[PASS] test_last_spawn_tick_waits_for_spawning_to_finish")
     return true
 end
 
@@ -396,8 +403,6 @@ local function test_nonfinal_wave_completion_returns_to_build()
     assertTrace({
         "map:path",
         "wave:update:0.016666666666667",
-        "wave:progress",
-        "economy:gameover",
     })
     print("[PASS] test_nonfinal_wave_completion_returns_to_build")
     return true
@@ -429,8 +434,6 @@ local function test_gameover_check_follows_wave_transition()
     assertTrace({
         "map:path",
         "wave:update:0.016666666666667",
-        "wave:progress",
-        "economy:gameover",
     })
     print("[PASS] test_gameover_check_follows_wave_transition")
     return true
@@ -459,14 +462,36 @@ local function test_terminal_states_skip_normal_update()
     return true
 end
 
+local function test_gameover_normalizes_terminal_victory_before_update()
+    local scene = newScene()
+    local enemy = makeEnemy("victory")
+    scene.state = "victory"
+    scene.economy.lives = 0
+    scene.towers = {makeTower(enemy)}
+    scene.enemies = {enemy}
+    scene.waveManager.spawning = true
+    resetTrace()
+
+    scene:update(1 / 60)
+
+    assert(scene.state == "gameover")
+    assert(#scene.enemies == 1)
+    assert(scene.waveManager.spawning == true)
+    assertTrace({})
+    print("[PASS] gameover normalizes terminal victory before update")
+    return true
+end
+
 test_tower_damage_precedes_enemy_movement()
 test_splash_is_applied_before_other_enemy_updates()
 test_tower_kill_pays_reward_in_same_update()
 test_enemy_exit_and_death_update_economy()
 test_spawn_runs_after_enemy_movement()
 test_completed_wave_returns_to_build()
+test_last_spawn_tick_waits_for_spawning_to_finish()
 test_nonfinal_wave_completion_returns_to_build()
 test_final_active_wave_completion_enters_victory()
 test_gameover_check_follows_wave_transition()
 test_terminal_states_skip_normal_update()
+test_gameover_normalizes_terminal_victory_before_update()
 print("\n=== All gameplay_scene_harness tests passed ===")
