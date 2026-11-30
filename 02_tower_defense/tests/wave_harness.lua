@@ -9,6 +9,41 @@ love.graphics = love.graphics or {}
 local WaveManager = require("03_game.waveManager")
 local Levels = require("03_game.levels")
 
+local function waveRuntimeFingerprint(wm)
+    local queue = {}
+    for index, entry in ipairs(wm.spawnQueue) do
+        queue[index] = entry.type .. "@" .. string.format("%.3f", entry.delay)
+    end
+    return table.concat({
+        tostring(wm.currentWave),
+        tostring(wm.totalWaves),
+        tostring(wm.spawnTimer),
+        tostring(wm.spawning),
+        tostring(wm.allWavesComplete),
+        table.concat(queue, ","),
+    }, "|")
+end
+
+local function waveViewFingerprint(viewData)
+    local groups = {}
+    for index, group in ipairs(viewData.groups) do
+        groups[index] = table.concat({
+            group.type,
+            tostring(group.count),
+            group.countBand,
+            table.concat(group.traits, "+"),
+            string.format("%.2f", group.interval),
+        }, ":")
+    end
+    return table.concat({
+        tostring(viewData.available),
+        tostring(viewData.waveIndex),
+        tostring(viewData.totalWaves),
+        tostring(viewData.isFinal),
+        table.concat(groups, ">"),
+    }, "|")
+end
+
 local function test_init()
     local wm = WaveManager.new()
     assert(wm:getCurrentWave() == 0)
@@ -200,6 +235,103 @@ local function test_invalid_level_indexes_are_rejected()
     print("[PASS] test_invalid_level_indexes_are_rejected")
 end
 
+local function test_next_wave_view_data_matches_source_order()
+    local wm = WaveManager.new(3)
+    local before = waveRuntimeFingerprint(wm)
+    local viewData = wm:getNextWaveViewData()
+
+    assert(waveViewFingerprint(viewData) ==
+        "true|1|8|false|normal:5:medium:ground:0.80>" ..
+        "fast:4:medium:ground+fast:0.60")
+    assert(waveRuntimeFingerprint(wm) == before)
+
+    wm:startNextWave()
+    viewData = wm:getNextWaveViewData()
+    assert(waveViewFingerprint(viewData) ==
+        "true|2|8|false|normal:4:medium:ground:0.75>" ..
+        "tank:3:small:ground+armored:1.30")
+    print("[PASS] test_next_wave_view_data_matches_source_order")
+end
+
+local function test_next_wave_view_data_bands_and_traits()
+    local wm = WaveManager.new(3)
+    for _ = 1, 7 do
+        assert(wm:startNextWave() == true)
+    end
+
+    local viewData = wm:getNextWaveViewData()
+    assert(viewData.waveIndex == 8 and viewData.isFinal == true)
+    assert(waveViewFingerprint(viewData) ==
+        "true|8|8|true|normal:4:medium:ground:0.70>" ..
+        "flyer:4:medium:air:0.80>boss:1:small:ground+boss:1.00")
+
+    local levelOne = WaveManager.new(1)
+    assert(levelOne:getNextWaveViewData().groups[1].countBand == "medium")
+    for _ = 1, 2 do
+        levelOne:startNextWave()
+    end
+    assert(levelOne:getNextWaveViewData().groups[1].countBand == "large")
+    print("[PASS] test_next_wave_view_data_bands_and_traits")
+end
+
+local function test_next_wave_view_data_is_deeply_detached()
+    local wm = WaveManager.new(1)
+    local wavesFingerprint = {}
+    for waveIndex, groups in ipairs(wm.waveData) do
+        local values = {}
+        for groupIndex, group in ipairs(groups) do
+            values[groupIndex] = group.type .. ":" .. group.count ..
+                ":" .. tostring(group.interval)
+        end
+        wavesFingerprint[waveIndex] = table.concat(values, ">")
+    end
+    local before = waveRuntimeFingerprint(wm)
+    local viewData = wm:getNextWaveViewData()
+
+    viewData.waveIndex = 99
+    viewData.groups[1].type = "boss"
+    viewData.groups[1].traits[1] = "mutated"
+    viewData.groups[#viewData.groups + 1] = {type = "flyer"}
+
+    assert(waveRuntimeFingerprint(wm) == before)
+    for waveIndex, groups in ipairs(wm.waveData) do
+        local values = {}
+        for groupIndex, group in ipairs(groups) do
+            values[groupIndex] = group.type .. ":" .. group.count ..
+                ":" .. tostring(group.interval)
+        end
+        assert(table.concat(values, ">") == wavesFingerprint[waveIndex])
+    end
+    local fresh = wm:getNextWaveViewData()
+    assert(fresh.waveIndex == 1)
+    assert(fresh.groups[1].type == "normal")
+    assert(fresh.groups[1].traits[1] == "ground")
+    assert(#fresh.groups == 1)
+    print("[PASS] test_next_wave_view_data_is_deeply_detached")
+end
+
+local function test_unavailable_and_invalid_view_requests_are_distinct()
+    local wm = WaveManager.new(1)
+    for _ = 1, wm:getTotalWaves() do
+        assert(wm:startNextWave() == true)
+    end
+
+    local before = waveRuntimeFingerprint(wm)
+    local viewData = wm:getNextWaveViewData()
+    assert(viewData.available == false)
+    assert(viewData.waveIndex == nil)
+    assert(viewData.totalWaves == 6)
+    assert(viewData.isFinal == false)
+    assert(#viewData.groups == 0)
+    assert(waveRuntimeFingerprint(wm) == before)
+
+    local ok, message = pcall(wm.getNextWaveViewData, wm, 7)
+    assert(ok == false)
+    assert(type(message) == "string"
+        and message:find("wave index", 1, true))
+    print("[PASS] test_unavailable_and_invalid_view_requests_are_distinct")
+end
+
 test_init()
 test_start_wave()
 test_spawn()
@@ -210,4 +342,8 @@ test_group_order_and_spawning_completion_tick()
 test_level_totals_and_threat_introductions()
 test_level_three_final_wave_schedule_is_deterministic()
 test_invalid_level_indexes_are_rejected()
+test_next_wave_view_data_matches_source_order()
+test_next_wave_view_data_bands_and_traits()
+test_next_wave_view_data_is_deeply_detached()
+test_unavailable_and_invalid_view_requests_are_distinct()
 print("\n=== All wave_harness tests passed ===")
