@@ -1,254 +1,291 @@
 local scriptDirectory = debug.getinfo(1, "S").source:match("@(.*/)") or ""
 package.path = scriptDirectory .. "../../src/?.lua;" .. package.path
 
-local GameState = require("03_game.simulation.gameState")
-local GameplayScene = require("03_game.scenes.gameplayScene")
+local CommandProcessor = require("03_game.simulation.commandProcessor")
 local Economy = require("03_game.economy")
+local Enemy = require("03_game.enemy")
+local GameState = require("03_game.simulation.gameState")
 local Levels = require("03_game.levels")
+local StartWaveTransaction =
+    require("03_game.simulation.startWaveTransaction")
 local WaveManager = require("03_game.waveManager")
+local WaveOutcome = require("03_game.simulation.waveOutcome")
 
-local FIXED_DT = 1 / 60
+local function join(values, separator)
+    return table.concat(values, separator or ";")
+end
 
-local function fingerprintValue(value, visited)
-    local valueType = type(value)
-    if valueType ~= "table" then
-        return valueType .. ":" .. tostring(value)
+local function numberOf(value)
+    if value == nil then
+        return "nil"
+    end
+    return tostring(value)
+end
+
+local function countBandFor(count)
+    if count <= 3 then
+        return "small"
+    end
+    if count <= 6 then
+        return "medium"
+    end
+    return "large"
+end
+
+local function traitsFor(enemyType)
+    local def = Enemy.DEFS[enemyType]
+    local traits = {}
+
+    if def.flying then
+        traits[#traits + 1] = "air"
+    else
+        traits[#traits + 1] = "ground"
+    end
+    if not def.flying and enemyType == "boss" then
+        traits[#traits + 1] = "boss"
+    elseif def.speed >= 100 then
+        traits[#traits + 1] = "fast"
+    elseif def.hp >= 150 then
+        traits[#traits + 1] = "armored"
     end
 
-    visited = visited or {}
-    if visited[value] then
-        return "reference:" .. tostring(value)
-    end
-    visited[value] = true
+    return traits
+end
 
+local function viewDataFingerprint(viewData)
+    local groups = {}
+    for index, group in ipairs(viewData.groups) do
+        groups[index] = join({
+            group.type,
+            numberOf(group.count),
+            group.countBand,
+            join(group.traits, "+"),
+            string.format("%.2f", group.interval),
+        }, ":")
+    end
+    return join({
+        "available=" .. tostring(viewData.available),
+        "waveIndex=" .. numberOf(viewData.waveIndex),
+        "totalWaves=" .. numberOf(viewData.totalWaves),
+        "isFinal=" .. tostring(viewData.isFinal),
+        "groups=" .. join(groups, ">"),
+    }, "|")
+end
+
+local function queueFingerprint(wave)
     local entries = {}
-    for key, child in pairs(value) do
-        entries[#entries + 1] = {
-            key = key,
-            keyFingerprint = fingerprintValue(key, visited),
-            value = child,
-        }
+    for index, entry in ipairs(wave.spawnQueue) do
+        entries[index] = entry.type .. "@" ..
+            string.format("%.2f", entry.delay)
     end
-    table.sort(entries, function(left, right)
-        return left.keyFingerprint < right.keyFingerprint
-    end)
-
-    local values = {"table:" .. tostring(value)}
-    for _, entry in ipairs(entries) do
-        values[#values + 1] = entry.keyFingerprint .. "=" ..
-            fingerprintValue(entry.value, visited)
-    end
-    return table.concat(values, "|")
+    return join(entries, ",")
 end
 
-local function fingerprintState(state)
-    return fingerprintValue(state)
-end
-
-local function assertThreatMatchesGroups(threat, groups, waveIndex, totalWaves)
-    assert(threat.available == true)
-    assert(threat.currentWave == waveIndex - 1)
-    assert(threat.waveIndex == waveIndex)
-    assert(threat.totalWaves == totalWaves)
-    assert(threat.isFinal == (waveIndex == totalWaves))
-    assert(#threat.groups == #groups)
-    for index, group in ipairs(groups) do
-        local viewGroup = threat.groups[index]
-        assert(viewGroup.type == group.type)
-        assert(viewGroup.count == group.count)
-        assert(viewGroup.interval == group.interval)
-        assert(type(viewGroup.countBand) == "string")
-        assert(type(viewGroup.traits) == "table" and #viewGroup.traits > 0)
+local function stateFingerprint(state)
+    local enemyIds = {}
+    for index, enemy in ipairs(state.enemies) do
+        enemyIds[index] = numberOf(enemy.id)
     end
+    return join({
+        "phase=" .. state.phase,
+        "revision=" .. numberOf(state.revision),
+        "tick=" .. numberOf(state.tick),
+        "nextEntityId=" .. numberOf(state.nextEntityId),
+        "lives=" .. numberOf(state.economy.lives),
+        "gold=" .. numberOf(state.economy.gold),
+        "waveIndex=" .. numberOf(state.wave.currentWave),
+        "totalWaves=" .. numberOf(state.wave.totalWaves),
+        "spawnTimer=" .. numberOf(state.wave.spawnTimer),
+        "spawning=" .. tostring(state.wave.spawning),
+        "allWavesComplete=" .. tostring(state.wave.allWavesComplete),
+        "queue=" .. queueFingerprint(state.wave),
+        "enemies=" .. join(enemyIds, ","),
+    }, "|")
 end
 
-local function assertQueueMatchesGroups(queue, groups)
-    local expectedType = {}
-    local expectedDelay = {}
+local function expectedQueueFingerprint(groups)
+    local entries = {}
     local delay = 0
     for _, group in ipairs(groups) do
         for _ = 1, group.count do
-            expectedType[#expectedType + 1] = group.type
-            expectedDelay[#expectedDelay + 1] = delay
+            entries[#entries + 1] = group.type .. "@" ..
+                string.format("%.2f", delay)
             delay = delay + group.interval
         end
     end
+    return join(entries, ",")
+end
 
-    assert(#queue == #expectedType)
-    for index, entry in ipairs(queue) do
-        assert(entry.type == expectedType[index])
-        assert(math.abs(entry.delay - expectedDelay[index]) < 1e-9)
+local function assertViewMatchesSource(viewData, groups)
+    assert(viewData.available == true)
+    assert(#viewData.groups == #groups)
+
+    for index, source in ipairs(groups) do
+        local group = viewData.groups[index]
+        assert(group.type == source.type)
+        assert(group.count == source.count)
+        assert(group.interval == source.interval)
+        assert(group.countBand == countBandFor(source.count))
+        assert(join(group.traits, "+") ==
+            join(traitsFor(source.type), "+"))
     end
 end
 
-local function assertThreatMutationIsIsolated(state)
-    local before = fingerprintState(state)
-    local threat = state.wave:getNextThreat()
-    assert(fingerprintState(state) == before)
-
-    if threat.available then
-        threat.groups[1].type = "changed"
-        threat.groups[1].count = 99
-        threat.groups[1].interval = 99
-        threat.groups[1].traits[1] = "changed"
-        threat.groups[1] = {}
-        threat.groups[#threat.groups + 1] = {}
-    end
-    threat.waveIndex = 99
-    threat.groups.available = true
-    assert(fingerprintState(state) == before)
+local function newState(levelIndex, phase)
+    local level = Levels.getLevel(levelIndex)
+    return GameState.new({
+        revision = 0,
+        tick = 0,
+        nextEntityId = 1,
+        phase = phase or "build",
+        economy = Economy.new(level.startGold, level.startLives),
+        enemies = {},
+        towers = {},
+        wave = WaveManager.new(levelIndex),
+    })
 end
 
-local function test_level_data_viewdata_and_schedule_match()
-    local expectedTotals = {6, 7, 8}
-    local expectedFirstAppearances = {
+local function newProcessor(state)
+    return CommandProcessor.new(state, {
+        START_WAVE = StartWaveTransaction.handle,
+    })
+end
+
+local function startWave(state, commandId)
+    local processor = newProcessor(state)
+    processor:enqueue({
+        id = commandId,
+        type = "START_WAVE",
+        tick = state.tick,
+        payload = {},
+    })
+    return processor:drain()[1]
+end
+
+local function finishActiveWave(state)
+    state.wave.spawnQueue = {}
+    state.wave.spawning = false
+    state.enemies = {}
+    state.phase = WaveOutcome.resolve(state)
+end
         {normal = 1, fast = 4},
         {normal = 1, fast = 2, tank = 3, flyer = 5},
         {normal = 1, fast = 1, tank = 2, flyer = 3, boss = 8},
     }
 
-    for levelIndex = 1, Levels.getCount() do
+    for levelIndex = 1, 3 do
+        local state = newState(levelIndex)
         local waves = Levels.getWaves(levelIndex)
-        local wave = WaveManager.new(levelIndex)
-        local state = GameState.new({
-            revision = 7,
-            economy = Economy.new(150, 20),
-            wave = wave,
-            enemies = {},
-            towers = {},
-        })
         local appearances = {}
+        local fingerprints = {}
 
         assert(#waves == expectedTotals[levelIndex])
-        assert(wave:getTotalWaves() == expectedTotals[levelIndex])
         for waveIndex, groups in ipairs(waves) do
-            local threat = wave:getNextThreat()
-            assertThreatMatchesGroups(
-                threat,
-                groups,
-                waveIndex,
-                expectedTotals[levelIndex]
-            )
+            local before = stateFingerprint(state)
+            local viewData = state.wave:getNextWaveViewData()
+            assert(stateFingerprint(state) == before,
+                "ViewData read changed GameState")
+            assertViewMatchesSource(viewData, groups)
+            assert(viewData.waveIndex == waveIndex)
+            assert(viewData.isFinal ==
+                (waveIndex == expectedTotals[levelIndex]))
+
             for _, group in ipairs(groups) do
-                if appearances[group.type] == nil then
-                    appearances[group.type] = waveIndex
-                end
+                appearances[group.type] =
+                    appearances[group.type] or waveIndex
             end
 
-            assertThreatMutationIsIsolated(state)
-            assert(wave:startNextWave() == true)
-            assertQueueMatchesGroups(wave.spawnQueue, groups)
-            wave.spawnQueue = {}
-            wave.spawnTimer = 0
-            wave.spawning = false
+            local result = startWave(state, waveIndex)
+            assert(result.accepted == true and result.code == "COMMITTED")
+            assert(state.phase == "wave")
+            assert(queueFingerprint(state.wave) ==
+                expectedQueueFingerprint(groups))
+            assert(WaveOutcome.resolve(state) == "wave")
+
+            fingerprints[waveIndex] = viewDataFingerprint(viewData) ..
+                "|queue=" .. queueFingerprint(state.wave)
+            finishActiveWave(state)
+            if waveIndex < #waves then
+                assert(state.phase == "build")
+            else
+                assert(state.phase == "victory")
+            end
         end
 
-        assert(wave:getNextThreat().available == false)
-        assertThreatMutationIsIsolated(state)
-        for enemyType, waveIndex in pairs(expectedFirstAppearances[levelIndex]) do
-            assert(appearances[enemyType] == waveIndex)
+        local unavailableBefore = stateFingerprint(state)
+        local unavailable = state.wave:getNextWaveViewData()
+        assert(unavailable.available == false)
+        assert(unavailable.waveIndex == nil)
+        assert(unavailable.totalWaves == #waves)
+        assert(unavailable.isFinal == false)
+        assert(#unavailable.groups == 0)
+        assert(stateFingerprint(state) == unavailableBefore)
+
+        for enemyType, firstWave in pairs(expectedFirstAppearance[levelIndex]) do
+            assert(appearances[enemyType] == firstWave)
         end
-        for enemyType, waveIndex in pairs(appearances) do
-            assert(expectedFirstAppearances[levelIndex][enemyType] == waveIndex)
+        for enemyType, firstWave in pairs(appearances) do
+            assert(expectedFirstAppearance[levelIndex][enemyType] == firstWave)
         end
+
+        print("[FINGERPRINT] level " .. levelIndex .. " " ..
+            join(fingerprints, "/"))
     end
-
-    print("[PASS] level data, ViewData, and spawn delay form one pipeline")
+    print("[PASS] level data, ViewData, and spawn schedule stay aligned")
     return true
 end
 
-local function newFinalWaveScene(levelIndex)
-    local scene = GameplayScene.new(540, 960, levelIndex or 3)
-    scene.waveManager.currentWave = scene.waveManager.totalWaves - 1
-    scene:startWave()
-    scene:update(0)
-    assert(scene.state == GameplayScene.STATE_WAVE)
-    assert(scene.waveManager.currentWave == scene.waveManager.totalWaves)
-    assert(scene.waveManager.allWavesComplete == true)
-    return scene
-end
+local function test_outcome_conditions_are_observed_in_sequence()
+    for levelIndex = 1, 3 do
+        local state = newState(levelIndex, "wave")
+        local wave = state.wave
+        wave.currentWave = wave.totalWaves
+        wave.allWavesComplete = true
 
-local function keepOnlyCompletedSpawnState(scene)
-    scene.waveManager.spawnQueue = {}
-    scene.waveManager.spawning = false
-    scene.enemies = {}
-end
+        wave.spawnQueue = {{type = "normal", delay = 0}}
+        wave.spawning = false
+        assert(WaveOutcome.resolve(state) == "wave")
 
-local function test_final_wave_boundaries_do_not_resolve_to_victory()
-    local started = newFinalWaveScene()
-    assert(started.state == GameplayScene.STATE_WAVE)
+        wave.spawnQueue = {}
+        wave.spawning = true
+        assert(WaveOutcome.resolve(state) == "wave")
 
-    local finalSpawnTick = newFinalWaveScene()
-    finalSpawnTick:update(1000)
-    assert(#finalSpawnTick.waveManager.spawnQueue == 0)
-    assert(finalSpawnTick.waveManager.spawning == true)
-    assert(finalSpawnTick.state == GameplayScene.STATE_WAVE)
+        wave.spawning = false
+        state.enemies = {{id = 7}}
+        assert(WaveOutcome.resolve(state) == "wave")
 
-    local queueRemaining = newFinalWaveScene()
-    keepOnlyCompletedSpawnState(queueRemaining)
-    queueRemaining.waveManager.spawnQueue[1] = {type = "normal", delay = 5}
-    queueRemaining:update(FIXED_DT)
-    assert(queueRemaining.state == GameplayScene.STATE_WAVE)
+        state.enemies = {}
+        assert(WaveOutcome.resolve(state) == "victory")
+        state.economy.lives = 0
+        assert(WaveOutcome.resolve(state) == "gameover")
 
-    local enemyRemaining = newFinalWaveScene()
-    keepOnlyCompletedSpawnState(enemyRemaining)
-    enemyRemaining.enemies[1] = {
-        id = 99,
-        type = "normal",
-        hp = 40,
-        x = 10,
-        y = 10,
-        dead = false,
-        reachedEnd = false,
-        update = function() end,
-    }
-    enemyRemaining:update(FIXED_DT)
-    assert(enemyRemaining.state == GameplayScene.STATE_WAVE)
-
-    print("[PASS] final wave waits for queue, spawning, and enemies")
-    return true
-end
-
-local function test_completed_final_wave_resolves_by_lives()
-    local victory = newFinalWaveScene()
-    keepOnlyCompletedSpawnState(victory)
-    victory.economy.lives = 1
-    victory:update(FIXED_DT)
-    assert(victory.state == "victory")
-
-    local gameover = newFinalWaveScene()
-    keepOnlyCompletedSpawnState(gameover)
-    gameover.economy.lives = 0
-    gameover:update(FIXED_DT)
-    assert(gameover.state == "gameover")
-
-    print("[PASS] completed final wave resolves victory or gameover")
-    return true
-end
-
-local function test_terminal_start_wave_preserves_full_fingerprint()
-    for _, phase in ipairs({"victory", "gameover"}) do
-        local scene = newFinalWaveScene()
-        keepOnlyCompletedSpawnState(scene)
-        scene.state = phase
-        local before = fingerprintState(scene.gameState)
-
-        scene:startWave()
-        scene:update(FIXED_DT)
-
-        assert(#scene.commandResults == 1)
-        assert(scene.commandResults[1].accepted == false)
-        assert(scene.commandResults[1].code == "INVALID_PHASE")
-        assert(scene.commandResults[1].revision == scene.gameState.revision)
-        assert(fingerprintState(scene.gameState) == before)
+        state.economy.lives = 1
+        wave.currentWave = wave.totalWaves - 1
+        assert(WaveOutcome.resolve(state) == "build")
     end
-
-    print("[PASS] terminal START_WAVE preserves the full fingerprint")
+    print("[PASS] queue, spawning, enemies, lives, and phase resolve in order")
     return true
 end
 
-test_level_data_viewdata_and_schedule_match()
-test_final_wave_boundaries_do_not_resolve_to_victory()
-test_completed_final_wave_resolves_by_lives()
-test_terminal_start_wave_preserves_full_fingerprint()
-print("\n=== All wave pipeline integration tests passed ===")
+local function test_terminal_start_wave_is_atomic_and_unchanged()
+    for _, phase in ipairs({"gameover", "victory"}) do
+        local state = newState(3, phase)
+        state.wave.currentWave = state.wave.totalWaves
+        state.wave.allWavesComplete = true
+        local before = stateFingerprint(state)
+        local result = startWave(state, phase == "gameover" and 1 or 2)
+
+        assert(result.accepted == false)
+        assert(result.code == "INVALID_PHASE")
+        assert(result.revision == state.revision)
+        assert(#result.events == 0)
+        assert(stateFingerprint(state) == before)
+    end
+    print("[PASS] terminal START_WAVE preserves the complete fingerprint")
+    return true
+end
+
+test_level_data_view_schedule_pipeline()
+test_outcome_conditions_are_observed_in_sequence()
+test_terminal_start_wave_is_atomic_and_unchanged()
+print("\n=== All wave pipeline integration harness tests passed ===")

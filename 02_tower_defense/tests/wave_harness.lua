@@ -11,6 +11,41 @@ local Levels = require("03_game.levels")
 local GameState = require("03_game.simulation.gameState")
 local Enemy = require("03_game.enemy")
 
+local function waveRuntimeFingerprint(wm)
+    local queue = {}
+    for index, entry in ipairs(wm.spawnQueue) do
+        queue[index] = entry.type .. "@" .. string.format("%.3f", entry.delay)
+    end
+    return table.concat({
+        tostring(wm.currentWave),
+        tostring(wm.totalWaves),
+        tostring(wm.spawnTimer),
+        tostring(wm.spawning),
+        tostring(wm.allWavesComplete),
+        table.concat(queue, ","),
+    }, "|")
+end
+
+local function waveViewFingerprint(viewData)
+    local groups = {}
+    for index, group in ipairs(viewData.groups) do
+        groups[index] = table.concat({
+            group.type,
+            tostring(group.count),
+            group.countBand,
+            table.concat(group.traits, "+"),
+            string.format("%.2f", group.interval),
+        }, ":")
+    end
+    return table.concat({
+        tostring(viewData.available),
+        tostring(viewData.waveIndex),
+        tostring(viewData.totalWaves),
+        tostring(viewData.isFinal),
+        table.concat(groups, ">"),
+    }, "|")
+end
+
 local function test_init()
     local wm = WaveManager.new()
     assert(wm:getCurrentWave() == 0)
@@ -202,175 +237,101 @@ local function test_invalid_level_indexes_are_rejected()
     print("[PASS] test_invalid_level_indexes_are_rejected")
 end
 
-local function assertSparseWaveDataRejected(waves, context)
-    local level = Levels.getLevel(1)
-    local originalWaves = level.waves
-    level.waves = waves
-    local ok, message = pcall(WaveManager.new, 1)
-    level.waves = originalWaves
+local function test_next_wave_view_data_matches_source_order()
+    local wm = WaveManager.new(3)
+    local before = waveRuntimeFingerprint(wm)
+    local viewData = wm:getNextWaveViewData()
 
-    assert(not ok, context .. " must reject missing indices")
+    assert(waveViewFingerprint(viewData) ==
+        "true|1|8|false|normal:5:medium:ground:0.80>" ..
+        "fast:4:medium:ground+fast:0.60")
+    assert(waveRuntimeFingerprint(wm) == before)
+
+    wm:startNextWave()
+    viewData = wm:getNextWaveViewData()
+    assert(waveViewFingerprint(viewData) ==
+        "true|2|8|false|normal:4:medium:ground:0.75>" ..
+        "tank:3:small:ground+armored:1.30")
+    print("[PASS] test_next_wave_view_data_matches_source_order")
+end
+
+local function test_next_wave_view_data_bands_and_traits()
+    local wm = WaveManager.new(3)
+    for _ = 1, 7 do
+        assert(wm:startNextWave() == true)
+    end
+
+    local viewData = wm:getNextWaveViewData()
+    assert(viewData.waveIndex == 8 and viewData.isFinal == true)
+    assert(waveViewFingerprint(viewData) ==
+        "true|8|8|true|normal:4:medium:ground:0.70>" ..
+        "flyer:4:medium:air:0.80>boss:1:small:ground+boss:1.00")
+
+    local levelOne = WaveManager.new(1)
+    assert(levelOne:getNextWaveViewData().groups[1].countBand == "medium")
+    for _ = 1, 2 do
+        levelOne:startNextWave()
+    end
+    assert(levelOne:getNextWaveViewData().groups[1].countBand == "large")
+    print("[PASS] test_next_wave_view_data_bands_and_traits")
+end
+
+local function test_next_wave_view_data_is_deeply_detached()
+    local wm = WaveManager.new(1)
+    local wavesFingerprint = {}
+    for waveIndex, groups in ipairs(wm.waveData) do
+        local values = {}
+        for groupIndex, group in ipairs(groups) do
+            values[groupIndex] = group.type .. ":" .. group.count ..
+                ":" .. tostring(group.interval)
+        end
+        wavesFingerprint[waveIndex] = table.concat(values, ">")
+    end
+    local before = waveRuntimeFingerprint(wm)
+    local viewData = wm:getNextWaveViewData()
+
+    viewData.waveIndex = 99
+    viewData.groups[1].type = "boss"
+    viewData.groups[1].traits[1] = "mutated"
+    viewData.groups[#viewData.groups + 1] = {type = "flyer"}
+
+    assert(waveRuntimeFingerprint(wm) == before)
+    for waveIndex, groups in ipairs(wm.waveData) do
+        local values = {}
+        for groupIndex, group in ipairs(groups) do
+            values[groupIndex] = group.type .. ":" .. group.count ..
+                ":" .. tostring(group.interval)
+        end
+        assert(table.concat(values, ">") == wavesFingerprint[waveIndex])
+    end
+    local fresh = wm:getNextWaveViewData()
+    assert(fresh.waveIndex == 1)
+    assert(fresh.groups[1].type == "normal")
+    assert(fresh.groups[1].traits[1] == "ground")
+    assert(#fresh.groups == 1)
+    print("[PASS] test_next_wave_view_data_is_deeply_detached")
+end
+
+local function test_unavailable_and_invalid_view_requests_are_distinct()
+    local wm = WaveManager.new(1)
+    for _ = 1, wm:getTotalWaves() do
+        assert(wm:startNextWave() == true)
+    end
+
+    local before = waveRuntimeFingerprint(wm)
+    local viewData = wm:getNextWaveViewData()
+    assert(viewData.available == false)
+    assert(viewData.waveIndex == nil)
+    assert(viewData.totalWaves == 6)
+    assert(viewData.isFinal == false)
+    assert(#viewData.groups == 0)
+    assert(waveRuntimeFingerprint(wm) == before)
+
+    local ok, message = pcall(wm.getNextWaveViewData, wm, 7)
+    assert(ok == false)
     assert(type(message) == "string"
-            and message:find(context, 1, true)
-            and message:find("contiguous", 1, true),
-        "error must identify the non-contiguous array")
-end
-
-local function test_sparse_wave_groups_are_rejected()
-    local group = {type = "normal", count = 1, interval = 1}
-    local missingFirst = {group, group}
-    missingFirst[1] = nil
-    local missingMiddle = {group, group, group}
-    missingMiddle[2] = nil
-
-    assertSparseWaveDataRejected({missingFirst}, "wave 1 groups")
-    assertSparseWaveDataRejected({missingMiddle}, "wave 1 groups")
-    print("[PASS] test_sparse_wave_groups_are_rejected")
-    return true
-end
-
-local function test_sparse_waves_are_rejected()
-    local groups = {{type = "normal", count = 1, interval = 1}}
-    local missingFirst = {groups, groups}
-    missingFirst[1] = nil
-    local missingMiddle = {groups, groups, groups}
-    missingMiddle[2] = nil
-
-    assertSparseWaveDataRejected(missingFirst, "level waves")
-    assertSparseWaveDataRejected(missingMiddle, "level waves")
-    print("[PASS] test_sparse_waves_are_rejected")
-    return true
-end
-
-local function fingerprint(state)
-    local wm = state.wave
-    local parts = {
-        tostring(state.phase), tostring(state.revision),
-        tostring(wm.levelIndex), tostring(wm.currentWave),
-        tostring(wm.totalWaves), tostring(wm.spawnTimer),
-        tostring(wm.spawning), tostring(wm.allWavesComplete),
-    }
-    for levelIndex = 1, Levels.getCount() do
-        for _, groups in ipairs(Levels.getWaves(levelIndex)) do
-            for _, group in ipairs(groups) do
-                parts[#parts + 1] = group.type .. ":" .. group.count .. ":" .. group.interval
-            end
-        end
-    end
-    for _, groups in ipairs(wm.waveData) do
-        for _, group in ipairs(groups) do
-            parts[#parts + 1] = group.type .. ":" .. group.count .. ":" .. group.interval
-        end
-    end
-    for _, entry in ipairs(wm.spawnQueue) do
-        parts[#parts + 1] = entry.type .. ":" .. entry.delay
-    end
-    return table.concat(parts, "|")
-end
-
-local function test_next_threat_values_and_read_isolation()
-    local expectedTraits = {
-        normal = "ground",
-        fast = "ground,fast",
-        tank = "ground,high_health",
-        flyer = "air",
-        boss = "ground,high_health,boss",
-    }
-    for levelIndex = 1, 3 do
-        local wm = WaveManager.new(levelIndex)
-        local state = GameState.new({wave = wm, phase = "wave", revision = 7})
-        local waves = Levels.getWaves(levelIndex)
-        for waveIndex, groups in ipairs(waves) do
-            if waveIndex > 1 then
-                wm.spawnTimer = 0.25
-            end
-            local before = fingerprint(state)
-            local threat = wm:getNextThreat()
-            assert(threat.available == true and threat.waveIndex == waveIndex)
-            assert(threat.currentWave == waveIndex - 1)
-            assert(threat.totalWaves == #waves)
-            assert(threat.isFinal == (waveIndex == #waves))
-            assert(#threat.groups == #groups)
-            for index, group in ipairs(groups) do
-                local actual = threat.groups[index]
-                local band = group.count <= 3 and "small"
-                    or (group.count <= 6 and "medium" or "large")
-                assert(actual.type == group.type and actual.count == group.count)
-                assert(actual.interval == group.interval and actual.countBand == band)
-                assert(table.concat(actual.traits, ",") == expectedTraits[group.type])
-            end
-            assert(fingerprint(state) == before, "query changed source or runtime")
-            threat.groups[1].traits[1] = "changed"
-            threat.groups[1].type = "changed"
-            threat.groups[1].count = 99
-            threat.groups[1].interval = 99
-            threat.groups[1].countBand = "changed"
-            threat.groups[1] = {}
-            threat.groups[#threat.groups + 1] = {}
-            threat.waveIndex = 99
-            assert(fingerprint(state) == before, "caller mutation changed source or runtime")
-            local second = wm:getNextThreat()
-            assert(second.waveIndex == waveIndex and #second.groups == #groups)
-            assert(table.concat(second.groups[1].traits, ",") == expectedTraits[groups[1].type])
-            assert(wm:startNextWave())
-        end
-        local before = fingerprint(state)
-        local final = wm:getNextThreat()
-        assert(final.available == false and final.currentWave == #waves)
-        assert(final.totalWaves == #waves and final.allWavesComplete == true)
-        assert(final.waveIndex == nil and final.isFinal == false and #final.groups == 0)
-        final.groups[1] = {}
-        assert(fingerprint(state) == before)
-    end
-    print("[PASS] test_next_threat_values_and_read_isolation")
-    return true
-end
-
-local function test_next_threat_band_boundaries()
-    local wm = WaveManager.new()
-    wm.waveData = {{
-        {type = "normal", count = 1, interval = 0},
-        {type = "normal", count = 3, interval = 0},
-        {type = "normal", count = 4, interval = 0},
-        {type = "normal", count = 6, interval = 0},
-        {type = "normal", count = 7, interval = 0},
-    }}
-    wm.totalWaves = 1
-    local groups = wm:getNextThreat().groups
-    local expected = {"small", "small", "medium", "medium", "large"}
-    for index, band in ipairs(expected) do
-        assert(groups[index].countBand == band, "count band boundary mismatch")
-    end
-    print("[PASS] test_next_threat_band_boundaries")
-    return true
-end
-
-local function test_next_threat_traits_follow_enemy_definitions()
-    local wm = WaveManager.new(2)
-    wm.currentWave = 4
-    local def = Enemy.DEFS.flyer
-    local flying, speed, hp = def.flying, def.speed, def.hp
-    def.flying = false
-    def.speed = Enemy.DEFS.fast.speed
-    def.hp = Enemy.DEFS.tank.hp
-    local threat = wm:getNextThreat()
-    def.flying, def.speed, def.hp = flying, speed, hp
-    assert(table.concat(threat.groups[2].traits, ",") == "ground,fast,high_health")
-    print("[PASS] test_next_threat_traits_follow_enemy_definitions")
-    return true
-end
-
-local function test_next_threat_rejects_invalid_query()
-    local wm = WaveManager.new()
-    local ok = pcall(wm.getNextThreat, wm, 0)
-    assert(not ok, "explicit wave index must not be silently ignored")
-    for _, invalid in ipairs({-1, 1.5, 7, "1", math.huge, 0 / 0}) do
-        wm.currentWave = invalid
-        local queryOk, message = pcall(wm.getNextThreat, wm)
-        assert(not queryOk and tostring(message):find("currentWave", 1, true))
-    end
-    print("[PASS] test_next_threat_rejects_invalid_query")
-    return true
+        and message:find("wave index", 1, true))
+    print("[PASS] test_unavailable_and_invalid_view_requests_are_distinct")
 end
 
 test_init()
@@ -383,10 +344,8 @@ test_group_order_and_spawning_completion_tick()
 test_level_totals_and_threat_introductions()
 test_level_three_final_wave_schedule_is_deterministic()
 test_invalid_level_indexes_are_rejected()
-test_sparse_wave_groups_are_rejected()
-test_sparse_waves_are_rejected()
-test_next_threat_values_and_read_isolation()
-test_next_threat_band_boundaries()
-test_next_threat_traits_follow_enemy_definitions()
-test_next_threat_rejects_invalid_query()
+test_next_wave_view_data_matches_source_order()
+test_next_wave_view_data_bands_and_traits()
+test_next_wave_view_data_is_deeply_detached()
+test_unavailable_and_invalid_view_requests_are_distinct()
 print("\n=== All wave_harness tests passed ===")

@@ -17,6 +17,7 @@ local PlaceTowerTransaction =
     require("03_game.simulation.placeTowerTransaction")
 local StartWaveTransaction =
     require("03_game.simulation.startWaveTransaction")
+local WaveOutcome = require("03_game.simulation.waveOutcome")
 local UpgradeTowerTransaction =
     require("03_game.simulation.upgradeTowerTransaction")
 local SellTowerTransaction =
@@ -131,6 +132,7 @@ function GameplayScene:update(dt)
     self:_applyCommandResults(self.commandProcessor:drain())
 
     if self.state == STATE_GAMEOVER or self.state == STATE_VICTORY then
+        self.state = WaveOutcome.resolve(self.gameState)
         return
     end
 
@@ -212,15 +214,7 @@ function GameplayScene:update(dt)
 
     end
 
-    local nextPhase = resolveOutcome(
-        self.state,
-        self.waveManager,
-        self.enemies,
-        self.economy
-    )
-    if nextPhase then
-        self.state = nextPhase
-    end
+    self.state = WaveOutcome.resolve(self.gameState)
 
     self.gameState.tick = self.gameState.tick + dt
 end

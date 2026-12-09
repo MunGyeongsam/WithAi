@@ -53,6 +53,36 @@ local function validateWaveData(waves)
     end
 end
 
+local function countBandFor(count)
+    if count <= 3 then
+        return "small"
+    end
+    if count <= 6 then
+        return "medium"
+    end
+    return "large"
+end
+
+local function traitsFor(enemyType)
+    local def = Enemy.DEFS[enemyType]
+    local traits = {}
+
+    if def.flying then
+        traits[#traits + 1] = "air"
+    else
+        traits[#traits + 1] = "ground"
+    end
+    if not def.flying and enemyType == "boss" then
+        traits[#traits + 1] = "boss"
+    elseif def.speed >= 100 then
+        traits[#traits + 1] = "fast"
+    elseif def.hp >= 150 then
+        traits[#traits + 1] = "armored"
+    end
+
+    return traits
+end
+
 function WaveManager.new(levelIndex)
     if levelIndex == nil then
         levelIndex = 1
@@ -148,61 +178,35 @@ function WaveManager:getTotalWaves()
     return self.totalWaves
 end
 
-function WaveManager:getNextThreat(...)
-    assert(select("#", ...) == 0, "getNextThreat does not accept a wave index")
-    assert(isFiniteNumber(self.currentWave)
-            and self.currentWave == math.floor(self.currentWave)
-            and self.currentWave >= 0
-            and self.currentWave <= self.totalWaves,
-        "currentWave must be within the level wave range")
+function WaveManager:getNextWaveViewData(waveIndex)
+    assert(waveIndex == nil,
+        "wave index argument is not supported; only the next wave can be read")
 
-    local nextIndex = self.currentWave + 1
-    local result = {
-        available = nextIndex <= self.totalWaves,
-        currentWave = self.currentWave,
+    local nextWaveIndex = self.currentWave + 1
+    local viewData = {
+        available = nextWaveIndex <= self.totalWaves,
+        waveIndex = nil,
         totalWaves = self.totalWaves,
-        allWavesComplete = self.allWavesComplete,
-        isFinal = nextIndex == self.totalWaves,
+        isFinal = false,
         groups = {},
     }
-    if not result.available then
-        return result
+    if not viewData.available then
+        return viewData
     end
 
-    result.waveIndex = nextIndex
-    local waveGroups = self.waveData[nextIndex]
-    assert(type(waveGroups) == "table" and #waveGroups > 0,
-        "next wave must contain at least one group")
-    for _, group in ipairs(waveGroups) do
-        local def = Enemy.DEFS[group.type]
-        assert(def, "next wave has an unknown enemy type: " .. tostring(group.type))
-        local traits = {def.flying and "air" or "ground"}
-        -- Use the existing specialist definitions as classification thresholds.
-        if def.speed >= Enemy.DEFS.fast.speed then
-            traits[#traits + 1] = "fast"
-        end
-        if def.hp >= Enemy.DEFS.tank.hp then
-            traits[#traits + 1] = "high_health"
-        end
-        if group.type == "boss" then
-            traits[#traits + 1] = "boss"
-        end
-
-        local countBand = "large"
-        if group.count <= 3 then
-            countBand = "small"
-        elseif group.count <= 6 then
-            countBand = "medium"
-        end
-        result.groups[#result.groups + 1] = {
+    viewData.waveIndex = nextWaveIndex
+    viewData.isFinal = nextWaveIndex == self.totalWaves
+    for groupIndex, group in ipairs(self.waveData[nextWaveIndex]) do
+        viewData.groups[groupIndex] = {
             type = group.type,
             count = group.count,
-            countBand = countBand,
+            countBand = countBandFor(group.count),
+            traits = traitsFor(group.type),
             interval = group.interval,
-            traits = traits,
         }
     end
-    return result
+    return viewData
+
 end
 
 return WaveManager

@@ -1,8 +1,20 @@
 {
     "version": "2.0.0",
+    "windows": {
+        "options": {
+            "shell": {
+                "executable": "cmd.exe",
+                "args": [
+                    "/d",
+                    "/c",
+                    "chcp 65001 >nul &&"
+                ]
+            }
+        }
+    },
     "tasks": [
         {
-            "label": "Love2D: Run project",
+            "label": "Love2D: Run Breakout",
             "type": "shell",
             "command": "love",
             "args": [
@@ -18,7 +30,7 @@
             "problemMatcher": []
         },
         {
-            "label": "Love2D: Run project (Global)",
+            "label": "Love2D: Run Breakout (Global)",
             "type": "shell",
             "command": "love",
             "args": [
@@ -45,6 +57,15 @@
             "windows": {
                 "command": "${workspaceFolder}/run.bat"
             },
+            "problemMatcher": []
+        },
+        {
+            "label": "Lua: Run current test",
+            "type": "shell",
+            "command": "lua",
+            "args": [
+                "${file}"
+            ],
             "problemMatcher": []
         },
         {

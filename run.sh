@@ -4,6 +4,8 @@ set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 GAME_DIR="$SCRIPT_DIR/01_breakout/src"
+GAME_DIR="/Users/gsmun/kday/git/WithAi/lua_tuto/exams/기말과제_모범답안/project/src"
+GAME_DIR="$SCRIPT_DIR/02_tower_defense/src"
 LOCAL_MAC_LOVE="$SCRIPT_DIR/love-11.5-mac/love.app/Contents/MacOS/love"
 LOVE_BIN="${LOVE_BIN:-$LOCAL_MAC_LOVE}"
 
