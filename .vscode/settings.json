@@ -14,12 +14,45 @@
     "Lua.workspace.library": [
         "${3rd}/love2d/library"
     ],
-    "code-runner.executorMap": {
-        "lua": "/opt/homebrew/bin/lua5.1"
+    "files.encoding": "utf8",
+    "files.autoGuessEncoding": true,
+    "terminal.integrated.env.osx": {
+        "LANG": "ko_KR.UTF-8",
+        "LC_ALL": "ko_KR.UTF-8"
     },
-    "code-runner.runInTerminal": false,
-    "code-runner.saveFileBeforeRun": true,
-    "code-runner.clearPreviousOutput": true,
+    "terminal.integrated.env.windows": {
+        "PYTHONUTF8": "1",
+        "PYTHONIOENCODING": "utf-8"
+    },
+    "terminal.integrated.profiles.windows": {
+        "PowerShell (UTF-8)": {
+            "source": "PowerShell",
+            "args": [
+                "-NoLogo",
+                "-NoExit",
+                "-Command",
+                "chcp 65001 > $null; [Console]::InputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $OutputEncoding = [System.Text.UTF8Encoding]::new($false)"
+            ],
+            "icon": "terminal-powershell"
+        },
+        "Command Prompt (UTF-8)": {
+            "path": "${env:windir}\\System32\\cmd.exe",
+            "args": [
+                "/K",
+                "chcp 65001 >nul"
+            ],
+            "icon": "terminal-cmd"
+        }
+    },
+    "terminal.integrated.defaultProfile.windows": "PowerShell (UTF-8)",
+    "terminal.integrated.automationProfile.windows": {
+        "path": "${env:windir}\\System32\\cmd.exe",
+        "args": [
+            "/K",
+            "chcp 65001 >nul"
+        ]
+    },
+    "terminal.integrated.fontFamily": "D2Coding, Consolas, 'Malgun Gothic', monospace",
     "chat.tools.terminal.autoApprove": {
         "/^lua lua_tuto/design_patterns/behavioral/state/example_02\\.lua && lua lua_tuto/design_patterns/behavioral/state/example_03\\.lua$/": {
             "approve": true,

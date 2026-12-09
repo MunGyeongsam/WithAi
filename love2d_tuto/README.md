@@ -90,7 +90,7 @@ love2d_tuto/         → LÖVE2D 그리기, 입력, 물리, 셰이더, 배포 (�
 love .
 
 # VS Code task 사용
-# "Love2D: Run project" task 실행
+# "Love2D: Run Breakout" task 실행
 ```
 
 ### 각 챕터 예제 실행

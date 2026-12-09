@@ -13,5 +13,18 @@ local name = findEnemy()    -- hp, mp 버려짐
 local a, a, mp = findEnemy()
 local a = 3
 local a = 'hello'
-
+a = '한글'
 print(a)
+
+
+
+local t = {}
+setmetatable(t, t)
+t.__call = function(self, ...)
+    print("t called with", ...)
+    print("self is", self)
+end
+
+print(t)
+
+t()

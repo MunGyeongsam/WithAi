@@ -25,6 +25,7 @@ local harnesses = {
     "model/command_processor_harness.lua",
     "model/start_wave_transaction_harness.lua",
     "model/wave_outcome_harness.lua",
+    "model/wave_pipeline_integration_harness.lua",
     "model/place_wall_transaction_harness.lua",
     "model/remove_wall_transaction_harness.lua",
     "model/wall_refund_cycle_harness.lua",

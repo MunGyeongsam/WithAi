@@ -99,7 +99,7 @@ end
 ## VS Code에서 실행
 
 이 저장소에서는 VS Code task를 사용할 수 있다:
-- `Love2D: Run project` — `01_breakout/src` 실행
+- `Love2D: Run Breakout` — `01_breakout/src` 실행
 - `Lua: Run current file` — 현재 Lua 파일 단독 실행
 
 챕터별 예제를 실행하려면 터미널에서 직접:

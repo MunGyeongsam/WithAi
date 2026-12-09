@@ -177,7 +177,7 @@ end
 
 1. **헤드리스 확인(우선):** `lua examples/02_fixed_timestep_demo.lua` →
    부드러운/끊기는 프레임이 **동일한 스텝 수·위치**를 출력하는지 본다.
-2. **최소 실행 확인(필요 시 1회):** task `Love2D: Run project` 경로로 Pong을 띄워
+2. **최소 실행 확인(필요 시 1회):** 해당 예제의 LÖVE2D 실행 스크립트로 Pong을 띄워
    공이 터널링 없이 반사되는지 본다.
 
 > 검증 메모 양식: "무엇을 바꿨고, 하네스 결과는 무엇이며, 실행 확인이 필요했는지" 한두 줄.
@@ -220,4 +220,4 @@ week01/
 - Pong 실행: `love lua_tuto/mvc/week01/examples/pong`
   - 조작: 왼쪽 패들 `W`/`S`, 오른쪽 패들 `↑`/`↓`, 종료 `Esc`
 
-> 환경에 따라 `lua` 대신 `luajit`, `love` 경로 차이가 있을 수 있다. task `Lua: Run current file` / `Love2D: Run project`를 우선 사용한다.
+> 환경에 따라 `lua` 대신 `luajit`, `love` 경로 차이가 있을 수 있다. task `Lua: Run current file` 또는 해당 예제의 실행 task를 우선 사용한다.

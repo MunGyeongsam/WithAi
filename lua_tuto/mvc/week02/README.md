@@ -50,6 +50,56 @@
 > **참고 구현:** [examples/galaga_monolith/main.lua](examples/galaga_monolith/main.lua)
 > 먼저 직접 작성하고, 막히면 참고 구현과 대조한다.
 
+### 1-2-1. 단계별 빌드 — 커밋으로 보는 `main.lua` 의 변화
+
+같은 겔러그를 **한 번 더** 만들면서, 위 구현 순서의 단계마다 **커밋 하나**를 남겨 두었다. 폴더는 [examples/galaga_steps/](examples/galaga_steps/) 하나이고, 지금 파일은 마지막 단계(9)다.
+
+- **7단계 결과는 [galaga_monolith](examples/galaga_monolith/main.lua) 와 한 글자도 다르지 않다.** (단계 1부터 같은 주석·순서를 쓰도록 만들었다)
+- 8·9단계는 그 위에 3절의 두 기능을 **기능 코드만** 더했다. 전파 마커 `[B*]`·`[H*]` 는 [galaga_monolith_full](examples/galaga_monolith_full/main.lua) 과 같다.
+
+| 단계 | 커밋 | 내용 | 줄 수 | 변경(+/−) | diff 블록 |
+|------|------|------|------|-----------|-----------|
+| 1 | `4fab5ff` | 플레이어 사각형 + 좌우 이동 + 화면 경계 클램프 | 48 | +48 | — |
+| 2 | `80067d9` | Space 발사(쿨다운) + 총알 위로 이동 | 72 | +25 −1 | 5 |
+| 3 | `807626e` | 적 편대(그리드) + 좌우 이동 + 끝에서 한 칸 하강 | 119 | +47 | 6 |
+| 4 | `5f7794f` | 적 랜덤 발사 + 적 총알 아래로 이동 | 156 | +37 | 8 |
+| 5 | `571a6ee` | 충돌: 내 총알×적(점수·파괴), 적 총알×플레이어(라이프) | 198 | +42 | 4 |
+| 6 | `48b070d` | 연출: 파티클, flash, shake | 262 | +65 −1 | 12 |
+| 7 | `2c874b3` | HUD + 게임오버/재시작 (= `galaga_monolith`) | 280 | +18 | 6 |
+| 8 | `b72a2a8` | 기능 추가: 보스 탄막 `[B*]` | 366 | +93 −7 | 14 |
+| 9 | `c421a02` | 기능 추가: 유도 미사일 `[H*]` | 423 | +64 −7 | 9 |
+
+> 커밋 해시는 히스토리를 다시 쓰면 바뀐다. 항상 아래 `git log` 로 다시 확인한다.
+
+**읽는 법 — 눈여겨 볼 것**
+
+- **1→5단계**는 거의 **더하기(+)만** 있다. 새 기능이 기존 코드를 건드리지 않고 들어간다. 하지만 더하는 **위치**는 이미 파일 전체(상태 선언 · `resetGame` · `update` · `draw`)에 흩어져 있다. 블록 수가 기능 수보다 많은 이유다.
+- **6단계(연출)** 에서 블록이 12개로 뛴다. "보이는 것"을 넣는데 **충돌 루프(로직)** 안에 `explode` · `screenShake` 가 들어간다. 2절 ❶ Model-View 결합이 태어나는 커밋이다.
+- **8·9단계**부터 **빼기(−)** 가 나타난다. 새 기능을 위해 **기존 코드를 고쳐야** 했다는 뜻이다. 적 총알에 `vx`·`vy` 추가, 총알 이동 루프 교체, 총알 그리기 색 분기 등이다.
+
+**보는 법 (저장소 루트에서)**
+
+```sh
+# 단계 목록
+git log --oneline -- lua_tuto/mvc/week02/examples/galaga_steps
+
+# 한 단계에서 무엇이 바뀌었나 (예: 6단계 연출)
+git show 48b070d -- lua_tuto/mvc/week02/examples/galaga_steps/main.lua
+
+# 두 단계 사이 (예: 기본판 7 → 기능 2개 추가 9)
+git diff 2c874b3 c421a02 -- lua_tuto/mvc/week02/examples/galaga_steps/main.lua
+git diff --stat 2c874b3 c421a02 -- lua_tuto/mvc/week02/examples/galaga_steps/main.lua
+
+# 특정 단계를 실제로 실행해 보기 (작업 폴더는 건드리지 않는다)
+mkdir -p /tmp/galaga_step4
+git show 5f7794f:lua_tuto/mvc/week02/examples/galaga_steps/main.lua > /tmp/galaga_step4/main.lua
+git show 5f7794f:lua_tuto/mvc/week02/examples/galaga_steps/conf.lua > /tmp/galaga_step4/conf.lua
+love /tmp/galaga_step4
+```
+
+> 💡 VS Code 에서는 `galaga_steps/main.lua` 를 열고 탐색기의 **타임라인(Timeline)** 을 펼치면 커밋별 변화를 클릭 한 번으로 비교할 수 있다.
+> Windows 에서는 `/tmp/...` 대신 아무 빈 폴더를 쓰면 된다.
+
 ### 1-3. 바이브 코딩 메모
 - AI에게 "적 편대가 좌우로 움직이다 끝에서 내려오게 해줘"처럼 요청해 빠르게 채운다.
 - **관찰 포인트:** 파일이 길어질수록 AI가 **엉뚱한 변수**를 건드리거나, **이미 있는 로직을 중복 생성**하기 시작한다. 이 순간을 메모한다.
@@ -150,6 +200,8 @@ love.update(dt)              -- ⚠️ 고정 스텝 없이 raw dt 적분
 
 > 📄 번짐을 수치로 정리한 분석 문서: [번짐_분석_완성본.md](번짐_분석_완성본.md)
 > (기본판 280줄 → 완성본 418줄, 변경 블록 **41곳**에 흩어짐)
+>
+> ➕ **주석 정리까지 섞인 숫자를 빼고 보려면:** 단계별 빌드(1-2-1절)의 7→9단계는 **기능 코드만** 더했다. 그래도 280줄 → 423줄, 변경 블록 **21곳**(+157 −14)이다. 주석 잡음을 빼도 기능 2개가 파일 전체 20여 곳에 번진다.
 
 diff로 확인:
 ```
@@ -205,6 +257,9 @@ week02/
     galaga_monolith_full/
       conf.lua                    ← 창 설정
       main.lua                    ← 완성 시연본 (유도 미사일+보스, [H*]/[B*] 전파 마커)
+    galaga_steps/
+      conf.lua                    ← 창 설정
+      main.lua                    ← 단계별 빌드 (커밋 9개, 1-2-1절). 지금은 9단계
     monolith_pain_template.md     ← 고통 기록 양식 (학생이 채움)
 ```
 
@@ -213,4 +268,4 @@ week02/
   - 조작: `←`/`→` 이동, `Space` 발사, `R` 재시작, `Esc` 종료
 - 문법 확인: `cd .../galaga_monolith && luajit -e "assert(loadfile('main.lua')); print('OK')"`
 
-> task `Love2D: Run project`는 기본값이 다른 프로젝트를 가리키므로, 2주차 예제는 위 `love <경로>` 명령 또는 별도 task로 실행한다.
+> 기본 task `Love2D: Run Breakout`는 벽돌깨기 프로젝트를 가리키므로, 2주차 예제는 위 `love <경로>` 명령 또는 별도 task로 실행한다.
